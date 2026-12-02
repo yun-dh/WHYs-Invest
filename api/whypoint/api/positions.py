@@ -1,8 +1,18 @@
+import logging
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Response
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from whypoint.api.deps import CurrentUser, get_current_user, get_session
-from whypoint.holdings.calc import avg_cost, held_qty
+from whypoint.api.deps import (
+    CurrentUser,
+    PriceSource,
+    get_current_user,
+    get_price_source,
+    get_session,
+)
+from whypoint.holdings.calc import avg_cost, held_qty, return_pct
 from whypoint.holdings.service import (
     delete_position,
     get_owned_position,
@@ -15,6 +25,7 @@ from whypoint.reasons.service import add_reason_version, set_sell_rule
 from whypoint.schemas import (
     BuyIn,
     PositionDetail,
+    PositionListItem,
     ReasonIn,
     ReasonOut,
     SellIn,
@@ -23,10 +34,23 @@ from whypoint.schemas import (
     TradeOut,
 )
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/positions", tags=["positions"])
 
 
-def to_detail(position: Position) -> PositionDetail:
+def safe_prices(source: PriceSource, codes: list[str]) -> dict[str, int]:
+    """A broken price source must never take the holdings screens down."""
+    if not codes:
+        return {}
+    try:
+        return source.latest_close(codes)
+    except Exception:
+        logger.exception("price source failed")
+        return {}
+
+
+def to_detail(position: Position, current_price: int | None = None) -> PositionDetail:
     rows = trade_rows(position)
     latest = position.reason_cards[-1] if position.reason_cards else None
     return PositionDetail(
@@ -42,7 +66,50 @@ def to_detail(position: Position) -> PositionDetail:
         reason_versions=latest.version if latest else 0,
         sell_rule=SellRuleOut.model_validate(position.sell_rule) if position.sell_rule else None,
         trades=[TradeOut.model_validate(t) for t in position.trades],
+        current_price=current_price,
+        return_pct=return_pct(current_price, avg_cost(rows)),
     )
+
+
+@router.get("", response_model=list[PositionListItem])
+def list_positions(
+    status: Literal["open", "closed"] = "open",
+    user: CurrentUser = Depends(get_current_user),
+    session: Session = Depends(get_session),
+    prices: PriceSource = Depends(get_price_source),
+) -> list[PositionListItem]:
+    positions = session.scalars(
+        select(Position)
+        .where(Position.user_id == user.id, Position.status == status)
+        .order_by(Position.opened_at.desc(), Position.id)
+    ).all()
+    closes = (
+        safe_prices(prices, sorted({p.stock_code for p in positions})) if status == "open" else {}
+    )
+
+    items = []
+    for position in positions:
+        rows = trade_rows(position)
+        avg = avg_cost(rows)
+        price = closes.get(position.stock_code)
+        latest = position.reason_cards[-1] if position.reason_cards else None
+        items.append(
+            PositionListItem(
+                id=position.id,
+                stock_code=position.stock_code,
+                stock_name=position.stock.name,
+                status=position.status,
+                held_qty=held_qty(rows),
+                avg_cost=avg,
+                current_price=price,
+                return_pct=return_pct(price, avg),
+                reason_types=latest.types if latest else [],
+                reason_memo=latest.memo if latest else None,
+                reason_status=latest.status if latest else None,
+                has_sell_rule=position.sell_rule is not None,
+            )
+        )
+    return items
 
 
 @router.post("/buy", status_code=201, response_model=PositionDetail)
@@ -72,8 +139,13 @@ def get_position(
     position_id: str,
     user: CurrentUser = Depends(get_current_user),
     session: Session = Depends(get_session),
+    prices: PriceSource = Depends(get_price_source),
 ) -> PositionDetail:
-    return to_detail(get_owned_position(session, user.id, position_id))
+    position = get_owned_position(session, user.id, position_id)
+    price = None
+    if position.status == "open":
+        price = safe_prices(prices, [position.stock_code]).get(position.stock_code)
+    return to_detail(position, price)
 
 
 @router.put("/{position_id}/reason", response_model=PositionDetail)

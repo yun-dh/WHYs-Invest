@@ -5,8 +5,21 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 import whypoint.models  # noqa: F401  (register tables on Base.metadata)
+from whypoint.api.deps import get_price_source
 from whypoint.core.db import Base, get_session
 from whypoint.main import app
+
+
+class FakePrices:
+    """Deterministic PriceSource; records every call so tests can assert batching."""
+
+    def __init__(self, prices: dict[str, int] | None = None):
+        self.prices = prices or {}
+        self.calls: list[list[str]] = []
+
+    def latest_close(self, codes: list[str]) -> dict[str, int]:
+        self.calls.append(list(codes))
+        return {c: p for c, p in self.prices.items() if c in codes}
 
 
 @pytest.fixture
@@ -34,6 +47,8 @@ def client(engine):
             yield s
 
     app.dependency_overrides[get_session] = override_get_session
+    # Never let a test reach the real price source (network).
+    app.dependency_overrides[get_price_source] = lambda: FakePrices()
     yield TestClient(app)
     app.dependency_overrides.clear()
 

@@ -101,3 +101,20 @@ class PositionDetail(BaseModel):
     reason_versions: int
     sell_rule: SellRuleOut | None
     trades: list[TradeOut]
+    current_price: int | None = None
+    return_pct: float | None = None
+
+
+class PositionListItem(BaseModel):
+    id: str
+    stock_code: str
+    stock_name: str
+    status: str
+    held_qty: int
+    avg_cost: float | None
+    current_price: int | None
+    return_pct: float | None
+    reason_types: list[str]
+    reason_memo: str | None
+    reason_status: str | None
+    has_sell_rule: bool

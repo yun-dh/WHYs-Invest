@@ -1,10 +1,18 @@
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from whypoint.api import positions, reviews, stocks
+from whypoint.core.config import get_settings
 from whypoint.holdings.service import InvalidTrade, NotFound
 
 app = FastAPI(title="Why:Point API")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_settings().cors_origins,
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
+)
 app.include_router(positions.router)
 app.include_router(reviews.router)
 app.include_router(stocks.router)

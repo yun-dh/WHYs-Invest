@@ -1,28 +1,7 @@
+import pytest
+
 from whypoint.sources import prices
-from whypoint.sources.prices import PykrxPrices
-
-
-def test_latest_close_returns_only_requested_codes_with_a_positive_close(monkeypatch):
-    monkeypatch.setattr(
-        prices, "_fetch_closes", lambda: {"005930": 70000, "000660": 0, "000001": 5}
-    )
-    assert PykrxPrices().latest_close(["005930", "000660", "999999"]) == {"005930": 70000}
-
-
-def test_latest_close_swallows_source_failures(monkeypatch):
-    def boom():
-        raise RuntimeError("KRX blocked us")
-
-    monkeypatch.setattr(prices, "_fetch_closes", boom)
-    assert PykrxPrices().latest_close(["005930"]) == {}
-
-
-def test_latest_close_with_no_codes_does_not_hit_the_source(monkeypatch):
-    def boom():
-        raise AssertionError("should not be called")
-
-    monkeypatch.setattr(prices, "_fetch_closes", boom)
-    assert PykrxPrices().latest_close([]) == {}
+from whypoint.sources.prices import MarketPrices
 
 
 class Clock:
@@ -33,42 +12,76 @@ class Clock:
         return self.now
 
 
-def counting_fetch(monkeypatch, result=None, error=None):
-    calls = {"n": 0}
+def fake_fetch(monkeypatch, table: dict[str, int | Exception]):
+    """Patch the per-code fetch; returns the list of codes actually fetched."""
+    fetched: list[str] = []
 
-    def fetch():
-        calls["n"] += 1
-        if error:
-            raise error
-        return result
+    def fetch(code: str) -> int:
+        fetched.append(code)
+        value = table[code]
+        if isinstance(value, Exception):
+            raise value
+        return value
 
-    monkeypatch.setattr(prices, "_fetch_closes", fetch)
-    return calls
+    monkeypatch.setattr(prices, "_fetch_close", fetch)
+    return fetched
 
 
-def test_successful_lookups_are_cached_until_the_ttl_expires(monkeypatch):
-    calls = counting_fetch(monkeypatch, result={"005930": 70000})
+def test_returns_only_requested_codes_with_a_positive_close(monkeypatch):
+    fake_fetch(monkeypatch, {"005930": 70000, "000660": 0, "999999": RuntimeError("unknown")})
+    got = MarketPrices().latest_close(["005930", "000660", "999999"])
+    assert got == {"005930": 70000}
+
+
+def test_one_failing_code_does_not_hide_the_others(monkeypatch):
+    fake_fetch(monkeypatch, {"005930": 70000, "0000D0": RuntimeError("no data")})
+    assert MarketPrices().latest_close(["0000D0", "005930"]) == {"005930": 70000}
+
+
+def test_no_codes_means_no_fetch(monkeypatch):
+    fetched = fake_fetch(monkeypatch, {})
+    assert MarketPrices().latest_close([]) == {}
+    assert fetched == []
+
+
+def test_successful_lookups_are_cached_per_code_until_the_ttl_expires(monkeypatch):
+    fetched = fake_fetch(monkeypatch, {"005930": 70000, "000660": 120000})
     clock = Clock()
-    source = PykrxPrices(ttl=600, failure_ttl=120, clock=clock)
+    source = MarketPrices(ttl=600, failure_ttl=120, clock=clock)
 
     source.latest_close(["005930"])
-    source.latest_close(["005930"])
-    assert calls["n"] == 1
+    source.latest_close(["005930", "000660"])  # only the new code is fetched
+    assert sorted(fetched) == ["000660", "005930"]
 
     clock.now += 601
     source.latest_close(["005930"])
-    assert calls["n"] == 2
+    assert fetched.count("005930") == 2
 
 
 def test_failures_are_cached_briefly_so_a_dead_source_is_not_hammered(monkeypatch):
-    calls = counting_fetch(monkeypatch, error=RuntimeError("KRX login required"))
+    fetched = fake_fetch(monkeypatch, {"005930": RuntimeError("source down")})
     clock = Clock()
-    source = PykrxPrices(ttl=600, failure_ttl=120, clock=clock)
+    source = MarketPrices(ttl=600, failure_ttl=120, clock=clock)
 
     assert source.latest_close(["005930"]) == {}
     assert source.latest_close(["005930"]) == {}
-    assert calls["n"] == 1
+    assert fetched == ["005930"]
 
     clock.now += 121
     source.latest_close(["005930"])
-    assert calls["n"] == 2
+    assert fetched == ["005930", "005930"]
+
+
+def test_cache_does_not_grow_without_bound(monkeypatch):
+    table = {f"{n:06d}": 1000 for n in range(50)}
+    fake_fetch(monkeypatch, table)
+    source = MarketPrices(max_entries=10)
+    source.latest_close(list(table))
+    assert len(source._cache) <= 10
+
+
+@pytest.mark.parametrize("bad", ["", "abc", "1234567", "005930; DROP"])
+def test_malformed_codes_are_not_sent_to_the_source(monkeypatch, bad):
+    fetched = fake_fetch(monkeypatch, {})
+    assert MarketPrices().latest_close([bad]) == {}
+    assert fetched == []

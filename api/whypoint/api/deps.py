@@ -1,6 +1,6 @@
 from whypoint.core.auth import CurrentUser, get_current_user
 from whypoint.core.db import get_session
-from whypoint.sources.prices import PriceSource, PykrxPrices
+from whypoint.sources.prices import MarketPrices, PriceSource
 
 __all__ = [
     "CurrentUser",
@@ -10,7 +10,7 @@ __all__ = [
     "get_session",
 ]
 
-_prices = PykrxPrices()
+_prices = MarketPrices()
 
 
 def get_price_source() -> PriceSource:

@@ -1,0 +1,103 @@
+from datetime import date, datetime
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+
+from whypoint.constants import CHART_PRESETS, REASON_TYPES, SELL_REASONS
+
+
+def _one_of(allowed: tuple[str, ...]):
+    def check(value: str) -> str:
+        if value not in allowed:
+            raise ValueError(f"must be one of {', '.join(allowed)}")
+        return value
+
+    return check
+
+
+ReasonType = Annotated[str, AfterValidator(_one_of(REASON_TYPES))]
+SellReason = Annotated[str, AfterValidator(_one_of(SELL_REASONS))]
+ChartPreset = Annotated[str, AfterValidator(_one_of(CHART_PRESETS))]
+PositiveInt = Annotated[int, Field(gt=0)]
+
+
+class ReasonIn(BaseModel):
+    types: list[ReasonType] = Field(min_length=1)
+    memo: str | None = None
+    source_title: str | None = None
+
+
+class SellRuleIn(BaseModel):
+    target_price: PositiveInt | None = None
+    stop_price: PositiveInt | None = None
+    chart_preset: ChartPreset | None = None
+    chart_param: PositiveInt | None = None
+    notify_on_weaken: bool = True
+
+    @model_validator(mode="after")
+    def _drop_pct_needs_param(self):
+        if self.chart_preset == "drop_pct" and self.chart_param is None:
+            raise ValueError("chart_param is required for drop_pct")
+        return self
+
+
+class BuyIn(BaseModel):
+    stock_code: str
+    traded_at: date
+    price: PositiveInt
+    qty: PositiveInt
+    reason: ReasonIn | None = None
+    sell_rule: SellRuleIn | None = None
+
+
+class SellIn(BaseModel):
+    traded_at: date
+    price: PositiveInt
+    qty: PositiveInt
+    sell_reason: SellReason
+
+
+class _Out(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ReasonOut(_Out):
+    version: int
+    types: list[str]
+    memo: str | None
+    ai_summary: str | None
+    keywords: list[str]
+    weaken_conditions: str | None
+    source_title: str | None
+    status: str
+    created_at: datetime
+
+
+class SellRuleOut(_Out):
+    target_price: int | None
+    stop_price: int | None
+    chart_preset: str | None
+    chart_param: int | None
+    notify_on_weaken: bool
+
+
+class TradeOut(_Out):
+    side: str
+    traded_at: date
+    price: int
+    qty: int
+
+
+class PositionDetail(BaseModel):
+    id: str
+    stock_code: str
+    stock_name: str
+    status: str
+    opened_at: date
+    closed_at: date | None
+    held_qty: int
+    avg_cost: float | None
+    reason: ReasonOut | None
+    reason_versions: int
+    sell_rule: SellRuleOut | None
+    trades: list[TradeOut]

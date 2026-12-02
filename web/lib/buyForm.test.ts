@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { emptyBuyForm, toBuyPayload, validateBuyForm, type BuyFormState } from "./buyForm";
+import {
+  buildSellRule,
+  emptyBuyForm,
+  fieldsFromRule,
+  toBuyPayload,
+  validateBuyForm,
+  type BuyFormState,
+} from "./buyForm";
 
 const TODAY = "2026-12-02";
 
@@ -130,5 +137,56 @@ describe("toBuyPayload", () => {
     );
     expect(payload.reason).toBeNull();
     expect(payload.sell_rule).toBeNull();
+  });
+});
+
+describe("sell rule helpers for editing", () => {
+  it("fieldsFromRule fills the form strings from a saved rule", () => {
+    expect(
+      fieldsFromRule({
+        target_price: 1500,
+        stop_price: null,
+        chart_preset: "drop_pct",
+        chart_param: 10,
+        notify_on_weaken: false,
+      }),
+    ).toEqual({
+      targetPrice: "1500",
+      stopPrice: "",
+      chartPreset: "drop_pct",
+      chartParam: "10",
+      notifyOnWeaken: false,
+    });
+  });
+
+  it("fieldsFromRule(null) gives the defaults", () => {
+    expect(fieldsFromRule(null)).toEqual({
+      targetPrice: "",
+      stopPrice: "",
+      chartPreset: "",
+      chartParam: "",
+      notifyOnWeaken: true,
+    });
+  });
+
+  it("buildSellRule always returns a rule, even when nothing is set", () => {
+    expect(buildSellRule(fieldsFromRule(null))).toEqual({
+      target_price: null,
+      stop_price: null,
+      chart_preset: null,
+      chart_param: null,
+      notify_on_weaken: true,
+    });
+  });
+
+  it("round-trips a saved rule", () => {
+    const rule = {
+      target_price: 1500,
+      stop_price: 800,
+      chart_preset: "drop_pct",
+      chart_param: 10,
+      notify_on_weaken: false,
+    };
+    expect(buildSellRule(fieldsFromRule(rule))).toEqual(rule);
   });
 });

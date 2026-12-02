@@ -84,14 +84,34 @@ function optionalInt(text: string): number | null {
   return text.trim() === "" ? null : parsePositiveInt(text);
 }
 
-export function toSellRulePayload(f: BuyFormState): SellRulePayload | null {
-  const rule: SellRulePayload = {
+export type SellRuleFieldsState = Pick<
+  BuyFormState,
+  "targetPrice" | "stopPrice" | "chartPreset" | "chartParam" | "notifyOnWeaken"
+>;
+
+export function fieldsFromRule(rule: SellRulePayload | null): SellRuleFieldsState {
+  return {
+    targetPrice: rule?.target_price?.toString() ?? "",
+    stopPrice: rule?.stop_price?.toString() ?? "",
+    chartPreset: rule?.chart_preset ?? "",
+    chartParam: rule?.chart_param?.toString() ?? "",
+    notifyOnWeaken: rule?.notify_on_weaken ?? true,
+  };
+}
+
+export function buildSellRule(f: SellRuleFieldsState): SellRulePayload {
+  return {
     target_price: optionalInt(f.targetPrice),
     stop_price: optionalInt(f.stopPrice),
     chart_preset: f.chartPreset || null,
     chart_param: f.chartPreset === "drop_pct" ? optionalInt(f.chartParam) : null,
     notify_on_weaken: f.notifyOnWeaken,
   };
+}
+
+/** For a new purchase: no rule at all when the user left everything at its default. */
+export function toSellRulePayload(f: BuyFormState): SellRulePayload | null {
+  const rule = buildSellRule(f);
   const untouched =
     rule.target_price === null &&
     rule.stop_price === null &&

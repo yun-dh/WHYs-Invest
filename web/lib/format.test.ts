@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDateKR, formatKRW, formatPct } from "./format";
+import { formatDateKR, formatKRW, formatPct, formatRate } from "./format";
 
 describe("formatKRW", () => {
   it("adds thousands separators and the won sign", () => {
@@ -29,5 +29,15 @@ describe("formatPct", () => {
 describe("formatDateKR", () => {
   it("formats an ISO date as Korean year-month-day without padding", () => {
     expect(formatDateKR("2026-01-05")).toBe("2026년 1월 5일");
+  });
+});
+
+describe("formatRate", () => {
+  it("shows a 0..1 fraction as a whole percent", () => {
+    expect(formatRate(1 / 3)).toBe("33%");
+    expect(formatRate(1)).toBe("100%");
+  });
+  it("shows a dash for missing values", () => {
+    expect(formatRate(null)).toBe("-");
   });
 });

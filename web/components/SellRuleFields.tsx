@@ -41,6 +41,9 @@ export function SellRuleFields({
         />
         산 이유가 약해지면 알려 주기
       </label>
+      <p className="-mt-2 text-xs text-zinc-500">
+        설정은 지금 저장되고, 실제 알림은 다음 업데이트에서 연결돼요.
+      </p>
 
       <div className="grid grid-cols-2 gap-2">
         <div>

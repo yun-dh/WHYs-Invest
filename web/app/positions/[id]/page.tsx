@@ -40,6 +40,7 @@ function Detail({ position, reload }: { position: PositionDetail; reload: () => 
   const [reasonEdit, setReasonEdit] = useState<{ types: string[]; memo: string } | null>(null);
   const [ruleEdit, setRuleEdit] = useState<SellRuleFieldsState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const reason = position.reason;
   const badge = reasonBadge(reason?.status ?? null, reason !== null);
@@ -99,6 +100,23 @@ function Detail({ position, reload }: { position: PositionDetail; reload: () => 
       () => apiFetch(`/positions/${position.id}`, { method: "DELETE" }),
       () => router.push("/"),
     );
+  }
+
+  async function undoLast() {
+    if (!window.confirm("가장 마지막 거래 기록을 취소할까요? 잘못 입력한 거래를 바로잡을 때 쓰세요.")) return;
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await apiFetch<PositionDetail | undefined>(
+        `/positions/${position.id}/trades/last`,
+        { method: "DELETE" },
+      );
+      // 204: that was the only trade, so the whole position is gone.
+      if (result === undefined) router.push("/");
+      else reload();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.detail : "취소하지 못했어요.");
+    }
   }
 
   return (
@@ -222,22 +240,29 @@ function Detail({ position, reload }: { position: PositionDetail; reload: () => 
             </li>
           ))}
         </ul>
+        <button type="button" onClick={() => void undoLast()} className="mt-2 text-sm text-zinc-500 underline">
+          마지막 거래 취소
+        </button>
       </Card>
 
       {open && (
-        <details className="rounded-xl border border-zinc-200 p-4">
+        <details key={position.trades.length} className="rounded-xl border border-zinc-200 p-4">
           <summary className="cursor-pointer text-sm text-zinc-600">매도 기록 남기기</summary>
           <div className="mt-3">
             <SellForm
               positionId={position.id}
               heldQty={position.held_qty}
               firstBuyDate={firstBuyDate}
-              onDone={reload}
+              onDone={() => {
+                setNotice("매도를 기록했어요.");
+                reload();
+              }}
             />
           </div>
         </details>
       )}
 
+      {notice && <p className="text-sm text-emerald-700">{notice}</p>}
       {error && <p className="text-sm text-red-600">{error}</p>}
 
       <button type="button" onClick={remove} className="self-start text-sm text-zinc-500 underline">

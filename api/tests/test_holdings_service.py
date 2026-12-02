@@ -3,12 +3,14 @@ from datetime import date
 import pytest
 from sqlalchemy import func, select
 
+from whypoint.holdings.calc import avg_cost
 from whypoint.holdings.service import (
     InvalidTrade,
     NotFound,
     delete_position,
     record_buy,
     record_sell,
+    trade_rows,
 )
 from whypoint.models import Position, ReasonCard, SellReview, SellRule, Stock, Trade
 
@@ -171,3 +173,23 @@ def test_delete_other_users_position_raises_and_keeps_data(session, user_id, oth
     with pytest.raises(NotFound):
         delete_position(session, other_user_id, position.id)
     assert count(session, Position) == 1
+
+
+def test_backdated_sell_exceeding_holdings_at_that_date_is_rejected(session, user_id):
+    position = record_buy(session, user_id, "005930", D1, 1000, 10)
+    record_buy(session, user_id, "005930", date(2026, 3, 1), 2000, 10)
+    with pytest.raises(InvalidTrade):
+        record_sell(session, user_id, position.id, date(2026, 2, 1), 1500, 15, "other")
+    session.expire_all()
+    assert count(session, Trade) == 2
+
+
+def test_backdated_sell_within_holdings_at_that_date_keeps_the_cost_basis_sound(
+    session, user_id
+):
+    position = record_buy(session, user_id, "005930", D1, 1000, 10)
+    record_buy(session, user_id, "005930", date(2026, 3, 1), 2000, 10)
+    record_sell(session, user_id, position.id, date(2026, 2, 1), 1500, 10, "other")
+    session.expire_all()
+    rows = trade_rows(session.get(Position, position.id))
+    assert avg_cost(rows) == 2000.0

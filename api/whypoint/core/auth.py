@@ -60,6 +60,10 @@ def get_current_user(
         else:
             logger.error("Neither SUPABASE_JWKS_URL nor SUPABASE_JWT_SECRET is configured")
             raise HTTPException(status_code=500, detail="Authentication is not configured")
+    except jwt.PyJWKClientConnectionError as exc:
+        # The key server being down is our problem, not a bad login: don't sign users out.
+        logger.error("JWKS endpoint unreachable: %s", exc)
+        raise HTTPException(status_code=503, detail="Authentication service unavailable") from exc
     except jwt.PyJWTError as exc:
         logger.info("Rejected token: %s", exc)
         raise _unauthorized() from exc

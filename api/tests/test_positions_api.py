@@ -150,3 +150,25 @@ def test_delete_returns_204_then_404(client, auth_as, user_id):
     pid = buy(client, FULL_BUY)["id"]
     assert client.delete(f"/positions/{pid}").status_code == 204
     assert client.get(f"/positions/{pid}").status_code == 404
+
+
+def test_additional_buy_does_not_overwrite_an_existing_sell_rule(client, auth_as, user_id):
+    auth_as(user_id)
+    buy(client, FULL_BUY)
+    second = buy(
+        client,
+        BUY | {"traded_at": "2026-01-02", "sell_rule": {"notify_on_weaken": False}},
+    )
+    assert second["sell_rule"]["target_price"] == 1500
+    assert second["sell_rule"]["stop_price"] == 800
+    assert second["sell_rule"]["notify_on_weaken"] is True
+
+
+def test_additional_buy_sets_a_rule_when_the_position_has_none(client, auth_as, user_id):
+    auth_as(user_id)
+    buy(client)
+    second = buy(
+        client,
+        BUY | {"traded_at": "2026-01-02", "sell_rule": {"target_price": 2000}},
+    )
+    assert second["sell_rule"]["target_price"] == 2000

@@ -10,6 +10,7 @@ from whypoint.holdings.calc import (
     followed_rule,
     held_qty,
     holding_days,
+    min_running_held,
     realized_return_pct,
 )
 from whypoint.models import Position, SellReview, Stock, Trade
@@ -87,10 +88,12 @@ def record_sell(
         raise InvalidTrade("unknown sell reason")
 
     rows = trade_rows(position)
-    if qty > held_qty(rows):
-        raise InvalidTrade("cannot sell more than is held")
     if traded_at < min(t.traded_at for t in rows if t.side == "buy"):
         raise InvalidTrade("sale date is before the first purchase")
+    # Replay in date order: a back-dated sale must not exceed what was held on that date,
+    # otherwise the moving-average cost goes meaningless.
+    if min_running_held([*rows, TradeRow("sell", traded_at, price, qty)]) < 0:
+        raise InvalidTrade("cannot sell more than was held on that date")
 
     position.trades.append(Trade(side="sell", traded_at=traded_at, price=price, qty=qty))
     rows = trade_rows(position)
@@ -119,3 +122,28 @@ def delete_position(session: Session, user_id: str, position_id: str) -> None:
     position = get_owned_position(session, user_id, position_id)
     session.delete(position)
     session.commit()
+
+
+def undo_last_trade(session: Session, user_id: str, position_id: str) -> Position | None:
+    """Remove the chronologically last trade. Returns None when that deleted the position."""
+    position = get_owned_position(session, user_id, position_id)
+    ordered = sorted(position.trades, key=lambda t: (t.traded_at, t.side == "sell"))
+
+    if len(ordered) == 1:
+        session.delete(position)
+        session.commit()
+        return None
+
+    last = ordered[-1]
+    remaining = [t for t in ordered if t is not last]
+    if sum(t.qty if t.side == "buy" else -t.qty for t in remaining) == 0:
+        raise InvalidTrade("undoing this would leave nothing held; delete the position instead")
+
+    position.trades.remove(last)
+    position.opened_at = min(t.traded_at for t in remaining if t.side == "buy")
+    if position.status == "closed":
+        position.status = "open"
+        position.closed_at = None
+        position.sell_review = None
+    session.commit()
+    return position

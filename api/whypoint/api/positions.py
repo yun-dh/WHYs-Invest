@@ -19,6 +19,7 @@ from whypoint.holdings.service import (
     record_buy,
     record_sell,
     trade_rows,
+    undo_last_trade,
 )
 from whypoint.models import Position
 from whypoint.reasons.service import add_reason_version, set_sell_rule
@@ -128,7 +129,8 @@ def buy(
             body.reason.memo,
             body.reason.source_title,
         )
-    if body.sell_rule is not None:
+    # A rule set earlier must not be wiped by a later purchase of the same stock.
+    if body.sell_rule is not None and position.sell_rule is None:
         set_sell_rule(session, user.id, position.id, **body.sell_rule.model_dump())
     session.refresh(position)
     return to_detail(position)
@@ -191,3 +193,15 @@ def remove(
 ) -> Response:
     delete_position(session, user.id, position_id)
     return Response(status_code=204)
+
+
+@router.delete("/{position_id}/trades/last", response_model=None)
+def undo_last(
+    position_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> PositionDetail | Response:
+    position = undo_last_trade(session, user.id, position_id)
+    if position is None:
+        return Response(status_code=204)
+    return to_detail(position)

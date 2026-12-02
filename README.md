@@ -90,7 +90,7 @@ cd web && npm run lint && npm run typecheck && npm test && npm run build
 1. **Supabase** — 프로젝트 생성 → Authentication에서 Google 로그인을 켜고, Site URL과 Redirect URL에 웹 주소(Vercel 도메인)를 추가 → 프로젝트의 JWT 서명 방식(HS256 시크릿 또는 JWKS)을 확인 → Postgres 연결 문자열을 복사. Render 같은 IPv4 환경에서 직접 연결이 안 되면 Supabase의 풀러(pooler) 연결 문자열을 쓴다(Supabase 문서 확인).
 2. **Render** — 이 저장소를 연결하면 `render.yaml`을 읽는다. 환경변수 `DATABASE_URL`, `SUPABASE_JWT_SECRET` 또는 `SUPABASE_JWKS_URL`, `CORS_ORIGINS`(Vercel 주소)를 입력한다. 시작 명령이 `alembic upgrade head`를 먼저 실행한다. 무료 플랜은 15분간 요청이 없으면 잠들어 첫 요청이 느리다.
 3. **Vercel** — `web/`을 Root Directory로 지정하고 환경변수 3개(`NEXT_PUBLIC_*`)를 입력한다.
-4. **종목 마스터 적재** — Render 쉘에서 `python -m whypoint.sources.stock_master`를 한 번 실행한다.
+4. **종목 마스터 적재** — Render 무료 플랜은 쉘이 없을 수 있으므로(확인 필요), 로컬에서 `api/.env`의 `DATABASE_URL`을 Supabase DB 주소로 바꿔 `python -m whypoint.sources.stock_master`를 한 번 실행한다.
 5. 웹 주소에서 로그인 → 매수 기록 → 보유 목록이 보이는지 확인한다.
 
 ## 안전 원칙

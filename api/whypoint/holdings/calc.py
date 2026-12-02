@@ -45,6 +45,16 @@ def held_qty(trades: list[TradeRow]) -> int:
     return sum(t.qty if t.side == "buy" else -t.qty for t in trades)
 
 
+def min_running_held(trades: list[TradeRow]) -> int:
+    """Lowest quantity held right after any trade, replayed in date order (0 if no trades)."""
+    held = 0
+    lowest: int | None = None
+    for t in _chronological(trades):
+        held += t.qty if t.side == "buy" else -t.qty
+        lowest = held if lowest is None else min(lowest, held)
+    return lowest if lowest is not None else 0
+
+
 def avg_cost(trades: list[TradeRow]) -> float | None:
     """Moving-average cost: sells reduce quantity but never change the average."""
     held = 0

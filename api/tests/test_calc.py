@@ -11,6 +11,7 @@ from whypoint.holdings.calc import (
     followed_rule,
     held_qty,
     holding_days,
+    min_running_held,
     realized_return_pct,
     return_pct,
     summarize_reviews,
@@ -127,3 +128,13 @@ def test_followed_rate_is_a_fraction_and_none_when_empty():
     ]
     assert followed_rate(rows) == pytest.approx(2 / 3)
     assert followed_rate([]) is None
+
+
+def test_min_running_held_detects_a_dip_below_zero():
+    trades = [buy(1, 1000, 10), sell(2, 1500, 15), buy(3, 2000, 10)]
+    assert min_running_held(trades) == -5
+
+
+def test_min_running_held_of_a_valid_history_is_never_negative():
+    assert min_running_held([buy(1, 1000, 10), sell(2, 1500, 4)]) == 6
+    assert min_running_held([]) == 0

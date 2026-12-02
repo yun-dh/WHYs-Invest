@@ -94,3 +94,25 @@ def test_jwks_mode_verifies_with_the_signing_key_from_the_client():
     other_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     forged = token(secret=other_key, alg="RS256")
     assert client.get("/me", headers=bearer(forged)).status_code == 401
+
+
+def test_jwks_endpoint_outage_is_a_503_not_a_401():
+    def unreachable(_token):
+        raise jwt.PyJWKClientConnectionError("jwks endpoint is down")
+
+    client = make_app(
+        Settings(supabase_jwks_url="https://example.test/jwks.json"),
+        jwk_client=SimpleNamespace(get_signing_key_from_jwt=unreachable),
+    )
+    assert client.get("/me", headers=bearer(token(alg="HS256"))).status_code == 503
+
+
+def test_unknown_signing_key_id_is_a_401():
+    def unknown_kid(_token):
+        raise jwt.PyJWKClientError("Unable to find a signing key that matches")
+
+    client = make_app(
+        Settings(supabase_jwks_url="https://example.test/jwks.json"),
+        jwk_client=SimpleNamespace(get_signing_key_from_jwt=unknown_kid),
+    )
+    assert client.get("/me", headers=bearer(token(alg="HS256"))).status_code == 401

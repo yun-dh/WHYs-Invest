@@ -46,3 +46,14 @@ def user_id() -> str:
 @pytest.fixture
 def other_user_id() -> str:
     return "user-2"
+
+
+@pytest.fixture
+def auth_as():
+    from whypoint.core.auth import CurrentUser, get_current_user
+
+    def _set(uid: str) -> None:
+        app.dependency_overrides[get_current_user] = lambda: CurrentUser(id=uid)
+
+    yield _set
+    app.dependency_overrides.pop(get_current_user, None)

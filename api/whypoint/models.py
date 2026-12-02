@@ -1,0 +1,130 @@
+from datetime import UTC, date, datetime
+from uuid import uuid4
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.schema import UniqueConstraint
+
+from whypoint.core.db import Base
+
+
+def _uuid() -> str:
+    return uuid4().hex
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+class Stock(Base):
+    __tablename__ = "stocks"
+
+    code: Mapped[str] = mapped_column(String(6), primary_key=True)
+    name: Mapped[str] = mapped_column(String, index=True)
+    market: Mapped[str] = mapped_column(String)
+    dart_corp_code: Mapped[str | None] = mapped_column(String, nullable=True)
+
+
+class Position(Base):
+    __tablename__ = "positions"
+    __table_args__ = (
+        Index(
+            "uq_open_position_per_user_stock",
+            "user_id",
+            "stock_code",
+            unique=True,
+            sqlite_where=text("status = 'open'"),
+            postgresql_where=text("status = 'open'"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(String, index=True)
+    stock_code: Mapped[str] = mapped_column(ForeignKey("stocks.code"))
+    status: Mapped[str] = mapped_column(String)  # 'open' | 'closed'
+    opened_at: Mapped[date] = mapped_column(Date)
+    closed_at: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    stock: Mapped[Stock] = relationship()
+    trades: Mapped[list["Trade"]] = relationship(
+        back_populates="position",
+        cascade="all, delete-orphan",
+        order_by="Trade.traded_at, Trade.id",
+    )
+    reason_cards: Mapped[list["ReasonCard"]] = relationship(
+        back_populates="position", cascade="all, delete-orphan", order_by="ReasonCard.version"
+    )
+    sell_rule: Mapped["SellRule | None"] = relationship(
+        back_populates="position", cascade="all, delete-orphan", uselist=False
+    )
+    sell_review: Mapped["SellReview | None"] = relationship(
+        back_populates="position", cascade="all, delete-orphan", uselist=False
+    )
+
+
+class Trade(Base):
+    __tablename__ = "trades"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    position_id: Mapped[str] = mapped_column(ForeignKey("positions.id"), index=True)
+    side: Mapped[str] = mapped_column(String)  # 'buy' | 'sell'
+    traded_at: Mapped[date] = mapped_column(Date)
+    price: Mapped[int] = mapped_column(Integer)
+    qty: Mapped[int] = mapped_column(Integer)
+
+    position: Mapped[Position] = relationship(back_populates="trades")
+
+
+class ReasonCard(Base):
+    __tablename__ = "reason_cards"
+    __table_args__ = (UniqueConstraint("position_id", "version"),)
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    position_id: Mapped[str] = mapped_column(ForeignKey("positions.id"), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    types: Mapped[list[str]] = mapped_column(JSON, default=list)
+    memo: Mapped[str | None] = mapped_column(String, nullable=True)
+    ai_summary: Mapped[str | None] = mapped_column(String, nullable=True)
+    keywords: Mapped[list[str]] = mapped_column(JSON, default=list)
+    weaken_conditions: Mapped[str | None] = mapped_column(String, nullable=True)
+    source_title: Mapped[str | None] = mapped_column(String, nullable=True)
+    status: Mapped[str] = mapped_column(String, default="keep")  # 'keep' | 'review'
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    position: Mapped[Position] = relationship(back_populates="reason_cards")
+
+
+class SellRule(Base):
+    __tablename__ = "sell_rules"
+
+    position_id: Mapped[str] = mapped_column(ForeignKey("positions.id"), primary_key=True)
+    target_price: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    stop_price: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    chart_preset: Mapped[str | None] = mapped_column(String, nullable=True)
+    chart_param: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    notify_on_weaken: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    position: Mapped[Position] = relationship(back_populates="sell_rule")
+
+
+class SellReview(Base):
+    __tablename__ = "sell_reviews"
+
+    position_id: Mapped[str] = mapped_column(ForeignKey("positions.id"), primary_key=True)
+    sell_reason: Mapped[str] = mapped_column(String)
+    followed_rule: Mapped[bool] = mapped_column(Boolean)
+    return_pct: Mapped[float] = mapped_column(Float)
+    holding_days: Mapped[int] = mapped_column(Integer)
+
+    position: Mapped[Position] = relationship(back_populates="sell_review")

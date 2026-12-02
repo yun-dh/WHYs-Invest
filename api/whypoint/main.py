@@ -1,11 +1,13 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from whypoint.api import positions
+from whypoint.api import positions, reviews, stocks
 from whypoint.holdings.service import InvalidTrade, NotFound
 
 app = FastAPI(title="Why:Point API")
 app.include_router(positions.router)
+app.include_router(reviews.router)
+app.include_router(stocks.router)
 
 
 @app.exception_handler(NotFound)

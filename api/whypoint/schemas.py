@@ -118,3 +118,16 @@ class PositionListItem(BaseModel):
     reason_memo: str | None
     reason_status: str | None
     has_sell_rule: bool
+
+
+class ReasonTypeStatOut(BaseModel):
+    type: str
+    count: int
+    avg_return_pct: float
+    avg_holding_days: float
+
+
+class ReviewSummary(BaseModel):
+    review_count: int
+    followed_rate: float | None
+    by_reason_type: list[ReasonTypeStatOut]

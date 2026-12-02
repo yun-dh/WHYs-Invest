@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+# Node
+node_modules/
+.next/
+# Env / secrets
+.env
+.env.*
+!.env.example
+# Local tooling
+.superpowers/
+.DS_Store

@@ -1,0 +1,78 @@
+// Response/request shapes of the FastAPI backend (api/whypoint/schemas.py).
+
+export type StockHit = { code: string; name: string; market: string };
+
+export type ReasonPayload = { types: string[]; memo: string | null; source_title: string | null };
+
+export type SellRulePayload = {
+  target_price: number | null;
+  stop_price: number | null;
+  chart_preset: string | null;
+  chart_param: number | null;
+  notify_on_weaken: boolean;
+};
+
+export type BuyPayload = {
+  stock_code: string;
+  traded_at: string;
+  price: number;
+  qty: number;
+  reason: ReasonPayload | null;
+  sell_rule: SellRulePayload | null;
+};
+
+export type SellPayload = { traded_at: string; price: number; qty: number; sell_reason: string };
+
+export type ReasonOut = ReasonPayload & {
+  version: number;
+  ai_summary: string | null;
+  keywords: string[];
+  weaken_conditions: string | null;
+  status: "keep" | "review";
+  created_at: string;
+};
+
+export type TradeOut = { side: "buy" | "sell"; traded_at: string; price: number; qty: number };
+
+export type PositionDetail = {
+  id: string;
+  stock_code: string;
+  stock_name: string;
+  status: "open" | "closed";
+  opened_at: string;
+  closed_at: string | null;
+  held_qty: number;
+  avg_cost: number | null;
+  reason: ReasonOut | null;
+  reason_versions: number;
+  sell_rule: SellRulePayload | null;
+  trades: TradeOut[];
+  current_price: number | null;
+  return_pct: number | null;
+};
+
+export type PositionListItem = {
+  id: string;
+  stock_code: string;
+  stock_name: string;
+  status: "open" | "closed";
+  held_qty: number;
+  avg_cost: number | null;
+  current_price: number | null;
+  return_pct: number | null;
+  reason_types: string[];
+  reason_memo: string | null;
+  reason_status: "keep" | "review" | null;
+  has_sell_rule: boolean;
+};
+
+export type ReviewSummary = {
+  review_count: number;
+  followed_rate: number | null;
+  by_reason_type: {
+    type: string;
+    count: number;
+    avg_return_pct: number;
+    avg_holding_days: number;
+  }[];
+};

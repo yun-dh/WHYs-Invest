@@ -32,7 +32,7 @@ export default function LoginPage() {
   return (
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-6 pb-16">
       <div>
-        <h1 className="text-2xl font-semibold">Why:Point</h1>
+        <h1 className="text-2xl font-semibold">WHYs</h1>
         <p className="mt-1 text-sm text-zinc-600">
           산 이유를 적어 두고, 그 이유가 흔들릴 때를 챙겨 보세요.
         </p>

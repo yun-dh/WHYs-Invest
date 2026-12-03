@@ -3,7 +3,7 @@ import { Disclaimer } from "@/components/Disclaimer";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Why:Point",
+  title: "WHYs",
   description: "산 이유를 기록하고, 이유가 흔들릴 때 알려 주는 투자 사후관리",
   manifest: "/manifest.webmanifest",
 };

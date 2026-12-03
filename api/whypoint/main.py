@@ -6,7 +6,7 @@ from whypoint.api import positions, reviews, stocks
 from whypoint.core.config import get_settings
 from whypoint.holdings.service import InvalidTrade, NotFound
 
-app = FastAPI(title="Why:Point API")
+app = FastAPI(title="WHYs API")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origins,

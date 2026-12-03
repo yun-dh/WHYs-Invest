@@ -1,7 +1,7 @@
 [project]
 name = "whypoint"
 version = "0.1.0"
-description = "Why:Point API"
+description = "WHYs API"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115",

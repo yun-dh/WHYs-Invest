@@ -1,6 +1,6 @@
 {
-  "name": "Why:Point",
-  "short_name": "Why:Point",
+  "name": "WHYs",
+  "short_name": "WHYs",
   "description": "산 이유를 기록하고, 이유가 흔들릴 때 알려 주는 투자 사후관리",
   "start_url": "/",
   "display": "standalone",

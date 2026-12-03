@@ -6,12 +6,28 @@
 
 > 투자 권유가 아닙니다. 산 이유와 원문을 보여 드릴 뿐, 판단은 직접 하세요.
 
+## 배포 상태
+
+[https://whys-invest.vercel.app](https://whys-invest.vercel.app)에 배포되어 있습니다(웹 Vercel, API Render 무료, DB·로그인 Supabase). 구글 로그인 → 삼성전자 매수 기록 → 보유 목록의 현재가·수익률 표시까지 실제 배포 환경에서 확인했습니다.
+
+| 확인한 것 | 방법 |
+|---|---|
+| Alembic 마이그레이션이 Supabase Postgres에서 통과 | Render 배포 로그 |
+| Supabase가 발급한 ES256 토큰을 API가 JWKS로 검증 | 실제 로그인 후 목록 조회 |
+| 웹 → API 호출이 CORS를 통과(허용 출처는 웹 주소 하나) | 실제 로그인 후 목록 조회, `OPTIONS` 응답 헤더 |
+| Render 서버에서 시세 조회 | 보유 카드의 현재가를 증권 사이트 종가와 직접 대조 |
+| 종목 마스터 2,771개 적재 | 적재 스크립트 출력 |
+
+아직 배포 환경에서 확인하지 않은 것: 이유·팔 조건 수정, 매도 기록, 복기 화면, 마지막 거래 취소(자동 테스트는 있음: API 142개, 웹 71개). Render 무료 플랜은 15분간 요청이 없으면 잠들어 첫 요청이 50초가량 느릴 수 있습니다.
+
 ## 지금 되는 것 / 아직 안 되는 것
 
 **되는 것 (계획 1)**
 - 매수 기록: 종목 검색 → 매수일·가격·수량 → 산 이유(유형 복수 선택 + 한 줄 메모) → 팔 조건(목표가·손절가·차트 조건·이유 약화 알림 설정)
 - 보유 화면: 종목별 이유 한 줄, 이유 상태 배지, 평균단가(이동평균법), 수익률
 - 이유 수정(새 버전으로 이력 보존), 팔 조건 수정, 부분·전량 매도 기록, 종목 기록 삭제
+- 마지막 거래 취소(잘못 입력한 거래 바로잡기). 하나뿐인 거래를 취소하면 종목 기록이 함께 사라집니다
+- 입력 검증: 같은 날 거래는 매수 후 매도로 처리하고, 과거 날짜로 매도를 끼워 넣어 보유 수량이 음수가 되는 입력은 거부합니다. 종목당 열린 보유 기록은 하나이며 추가 매수는 같은 기록에 합산됩니다
 - 복기: 이유 유형별 건수·평균 수익률·평균 보유 기간, 처음 정한 조건대로 판 비율
 
 **아직 없는 것 (후속 계획)**
@@ -20,6 +36,9 @@
 - 증권사 API 연동, 미국 주식
 
 팔 조건의 "이유가 약해지면 알려 주기"는 설정만 저장되고 실제 알림은 아직 연결되지 않았습니다.
+
+**알려진 제약: 이유 상태 배지**
+보유 화면의 `유지` 배지는 이유를 평가한 결과가 아닙니다. 이유를 저장할 때 기본값(`keep`)으로 붙는 표시이고, 공시·뉴스 수집과 판정이 붙기 전까지는 `다시 볼 필요`로 바뀌는 경로가 없습니다. 현재 데이터 소스는 시세(일봉 종가)와 종목 목록뿐이며 뉴스·공시는 가져오지 않습니다.
 
 **알려진 제약: 시세**
 현재가·수익률은 `FinanceDataReader`(네이버 금융 등, 로그인 불필요)로 종목별 최근 종가를 가져옵니다. 비공식 스크래핑이라 소스 쪽 변경으로 끊길 수 있고, 그 경우 보유 화면은 정상적으로 뜨고 현재가·수익률만 비어 있습니다. 10분간 캐시하며, 소스를 바꿀 때는 `api/whypoint/sources/prices.py`의 `_fetch_close` 한 곳만 고치면 됩니다. 시세는 일봉 종가 기준이라 장중 실시간 값이 아니며, 개인 학습·기록용입니다.
@@ -35,7 +54,8 @@ web  Next.js (Vercel) ──►  api  FastAPI (Render) ──►  Postgres (Supa
 
 - `web/` — Next.js(App Router, TypeScript, Tailwind). 로그인은 Supabase Auth, 데이터는 모두 FastAPI 경유
 - `api/` — FastAPI, SQLAlchemy 2, Alembic. 계산 로직은 `whypoint/holdings/calc.py`의 순수 함수
-- 시세는 `PriceSource`, 종목 마스터는 KRX KIND 공개 목록 다운로드 (`sources/stock_master.py`)
+- 시세는 `PriceSource`(구현: `MarketPrices`, FinanceDataReader 종목별 조회 + TTL 캐시), 종목 마스터는 KRX KIND 공개 목록 다운로드 (`sources/stock_master.py`)
+- 인증은 Supabase JWT를 API에서 검증합니다. 서명 키 설정이 없으면 500, JWKS 서버에 닿지 못하면 503, 토큰이 잘못됐으면 401을 반환합니다
 - 설계: [docs/superpowers/specs/2026-12-02-why-point-mvp-design.md](docs/superpowers/specs/2026-12-02-why-point-mvp-design.md)
 - 구현 계획: [docs/superpowers/plans/2026-12-02-plan-1-foundation-and-manual-flow.md](docs/superpowers/plans/2026-12-02-plan-1-foundation-and-manual-flow.md)
 

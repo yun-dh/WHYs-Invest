@@ -87,11 +87,12 @@ cd web && npm run lint && npm run typecheck && npm test && npm run build
 
 계정 생성과 키 입력은 직접 해야 합니다.
 
-1. **Supabase** — 프로젝트 생성 → Authentication에서 Google 로그인을 켜고, Site URL과 Redirect URL에 웹 주소(Vercel 도메인)를 추가 → 프로젝트의 JWT 서명 방식(HS256 시크릿 또는 JWKS)을 확인 → Postgres 연결 문자열을 복사. Render 같은 IPv4 환경에서 직접 연결이 안 되면 Supabase의 풀러(pooler) 연결 문자열을 쓴다(Supabase 문서 확인).
-2. **Render** — 이 저장소를 연결하면 `render.yaml`을 읽는다. 환경변수 `DATABASE_URL`, `SUPABASE_JWT_SECRET` 또는 `SUPABASE_JWKS_URL`, `CORS_ORIGINS`(Vercel 주소)를 입력한다. 시작 명령이 `alembic upgrade head`를 먼저 실행한다. 무료 플랜은 15분간 요청이 없으면 잠들어 첫 요청이 느리다.
-3. **Vercel** — `web/`을 Root Directory로 지정하고 환경변수 3개(`NEXT_PUBLIC_*`)를 입력한다.
-4. **종목 마스터 적재** — Render 무료 플랜은 쉘이 없을 수 있으므로(확인 필요), 로컬에서 `api/.env`의 `DATABASE_URL`을 Supabase DB 주소로 바꿔 `python -m whypoint.sources.stock_master`를 한 번 실행한다.
-5. 웹 주소에서 로그인 → 매수 기록 → 보유 목록이 보이는지 확인한다.
+1. **Supabase** — 프로젝트 생성 → Postgres 연결 문자열 복사. Render 같은 IPv4 환경에서는 직접 연결 대신 **Session pooler** 연결 문자열(포트 5432, 사용자 `postgres.<프로젝트 ref>`)을 쓴다. 비밀번호에 특수문자가 있으면 URL 인코딩이 필요하다. 프로젝트의 JWT 서명 방식은 Project Settings → JWT Keys에서 확인한다. 새 프로젝트는 비대칭 키(ES256)가 기본이라 `SUPABASE_JWKS_URL`(`<프로젝트 URL>/auth/v1/.well-known/jwks.json`)을 쓰고, `SUPABASE_JWT_SECRET`은 쓰지 않는다.
+2. **Render** — Web Service를 만들고 Root Directory `api`, Build Command `pip install .`, Start Command `alembic upgrade head && uvicorn whypoint.main:app --host 0.0.0.0 --port $PORT`로 지정한다(`render.yaml`은 같은 설정을 담은 Blueprint 정의이며, Blueprint 메뉴가 없으면 수동으로 만든다). 환경변수는 `DATABASE_URL`, `SUPABASE_JWKS_URL`, `CORS_ORIGINS`(웹 주소)를 입력한다. 무료 플랜은 15분간 요청이 없으면 잠들어 첫 요청이 느리다.
+3. **Vercel** — `web/`을 Root Directory로 지정(저장소가 `render.yaml`을 포함해 모노레포로 인식되므로 `web` 행의 *Import single project*를 고른다)하고 환경변수 3개(`NEXT_PUBLIC_*`)를 입력한다. `NEXT_PUBLIC_*`는 빌드 때 박히므로 값을 바꾸면 재배포해야 한다.
+4. **로그인 연결** — Google Cloud에서 OAuth 클라이언트(웹 애플리케이션)를 만든다. 승인된 자바스크립트 원본은 웹 주소, 승인된 리디렉션 URI는 `<Supabase 프로젝트 URL>/auth/v1/callback`이다. 동의 화면이 *테스트* 상태면 테스트 사용자에 본인 계정을 추가한다. 만든 클라이언트 ID와 보안 비밀번호를 Supabase → Authentication → Sign In / Providers → Google에 입력해 켠다. Supabase Authentication → URL Configuration의 Site URL은 웹 주소, Redirect URLs는 `<웹 주소>/**`로 한다.
+5. **종목 마스터 적재** — Render 무료 플랜은 쉘이 없을 수 있으므로(확인 필요), 로컬에서 `DATABASE_URL`을 Supabase 주소로 지정해 `python -m whypoint.sources.stock_master`를 한 번 실행한다. `.env`를 고치지 않고 셸에서 일시적으로 지정하는 편이 안전하다.
+6. 웹 주소에서 로그인 → 매수 기록 → 보유 목록에 현재가와 수익률이 보이는지 확인한다.
 
 ## 안전 원칙
 

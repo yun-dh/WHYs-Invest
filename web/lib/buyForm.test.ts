@@ -96,6 +96,25 @@ describe("toBuyPayload", () => {
     });
   });
 
+  it("sends the chosen disclosure title as source_title", () => {
+    const payload = toBuyPayload(
+      form({ reasonTypes: ["disclosure"], sourceTitle: "단일판매ㆍ공급계약체결" }),
+    );
+    expect(payload.reason?.source_title).toBe("단일판매ㆍ공급계약체결");
+  });
+
+  it("sends a null source_title when none is chosen", () => {
+    const payload = toBuyPayload(form({ reasonTypes: ["theme"], sourceTitle: "" }));
+    expect(payload.reason?.source_title).toBeNull();
+  });
+
+  it("sends no reason at all when later is checked, even with a source title", () => {
+    const payload = toBuyPayload(
+      form({ later: true, reasonTypes: ["theme"], sourceTitle: "공시 제목" }),
+    );
+    expect(payload.reason).toBeNull();
+  });
+
   it("sends a null memo when it is blank", () => {
     const payload = toBuyPayload(form({ reasonTypes: ["theme"], memo: "   " }));
     expect(payload.reason?.memo).toBeNull();

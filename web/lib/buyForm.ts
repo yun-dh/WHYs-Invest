@@ -8,6 +8,7 @@ export type BuyFormState = {
   later: boolean; // "나중에 하기": record the purchase only, skip reason and sell rule
   reasonTypes: string[];
   memo: string;
+  sourceTitle: string; // a recent disclosure title picked as the reason ("" = none)
   targetPrice: string;
   stopPrice: string;
   chartPreset: string;
@@ -31,6 +32,7 @@ export function emptyBuyForm(today: string = todayLocal()): BuyFormState {
     later: false,
     reasonTypes: [],
     memo: "",
+    sourceTitle: "",
     targetPrice: "",
     stopPrice: "",
     chartPreset: "",
@@ -128,7 +130,9 @@ export function toBuyPayload(f: BuyFormState): BuyPayload {
     price: parsePositiveInt(f.price) ?? 0,
     qty: parsePositiveInt(f.qty) ?? 0,
     reason: hasReason
-      ? { types: f.reasonTypes, memo: f.memo.trim() || null, source_title: null }
+      ? { types: f.reasonTypes, memo: f.memo.trim() || null,
+          source_title: f.sourceTitle || null,
+        }
       : null,
     sell_rule: f.later ? null : toSellRulePayload(f),
   };

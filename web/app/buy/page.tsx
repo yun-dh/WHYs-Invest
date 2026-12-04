@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { AuthGate } from "@/components/AuthGate";
+import { DisclosureCandidates } from "@/components/DisclosureCandidates";
 import { ReasonFields } from "@/components/ReasonFields";
 import { SellRuleFields } from "@/components/SellRuleFields";
 import { StockSearch } from "@/components/StockSearch";
@@ -69,7 +70,7 @@ function BuyForm() {
 
         <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
           <Section title="종목">
-            <StockSearch value={form.stock} onSelect={(stock) => patch({ stock })} error={errors.stock} />
+            <StockSearch value={form.stock} onSelect={(stock) => patch({ stock, sourceTitle: "" })} error={errors.stock} />
           </Section>
 
           <Section title="매수 내역">
@@ -119,6 +120,14 @@ function BuyForm() {
 
           {!form.later && (
             <>
+              {form.stock && (
+                <DisclosureCandidates
+                  code={form.stock.code}
+                  selectedTitle={form.sourceTitle}
+                  onSelect={(sourceTitle) => patch({ sourceTitle })}
+                />
+              )}
+
               <Section title="왜 샀나요?">
                 <ReasonFields
                   types={form.reasonTypes}

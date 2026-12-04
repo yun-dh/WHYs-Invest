@@ -2,6 +2,9 @@
 
 export type StockHit = { code: string; name: string; market: string };
 
+// GET /stocks/{code}/disclosures item.
+export type DisclosureHit = { title: string; date: string; url: string };
+
 export type ReasonPayload = { types: string[]; memo: string | null; source_title: string | null };
 
 export type SellRulePayload = {

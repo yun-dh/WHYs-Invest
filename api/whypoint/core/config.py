@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./whypoint.db"
     supabase_jwt_secret: str | None = None
     supabase_jwks_url: str | None = None
+    dart_api_key: str | None = None
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
 
     @field_validator("cors_origins", mode="before")

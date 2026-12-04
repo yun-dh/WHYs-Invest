@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reasonBadge, reasonLine } from "./reasonBadge";
+import { reasonBadge, reasonLine, toReasonPayload } from "./reasonBadge";
 
 describe("reasonBadge", () => {
   it("says 유지 for a reason that is holding up", () => {
@@ -27,5 +27,23 @@ describe("reasonLine", () => {
   });
   it("is empty without types", () => {
     expect(reasonLine([], null)).toBe("");
+  });
+});
+
+describe("toReasonPayload", () => {
+  it("keeps the existing source_title when the reason is edited", () => {
+    const edit = { types: ["news"], memo: "  새 메모  " };
+    expect(toReasonPayload(edit, "유상증자결정")).toEqual({
+      types: ["news"],
+      memo: "새 메모",
+      source_title: "유상증자결정",
+    });
+  });
+  it("sends null memo and source when there are none", () => {
+    expect(toReasonPayload({ types: ["news"], memo: " " }, null)).toEqual({
+      types: ["news"],
+      memo: null,
+      source_title: null,
+    });
   });
 });

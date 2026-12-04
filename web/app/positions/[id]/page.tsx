@@ -11,7 +11,7 @@ import { SellRuleFields } from "@/components/SellRuleFields";
 import { ApiError, apiFetch } from "@/lib/api";
 import { buildSellRule, fieldsFromRule, type SellRuleFieldsState } from "@/lib/buyForm";
 import { formatDateKR, formatKRW, formatPct } from "@/lib/format";
-import { reasonBadge, reasonLine } from "@/lib/reasonBadge";
+import { reasonBadge, reasonLine, toReasonPayload } from "@/lib/reasonBadge";
 import { describeSellRule } from "@/lib/sellRuleText";
 import type { PositionDetail } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
@@ -66,11 +66,7 @@ function Detail({ position, reload }: { position: PositionDetail; reload: () => 
       () =>
         apiFetch(`/positions/${position.id}/reason`, {
           method: "PUT",
-          body: JSON.stringify({
-            types: reasonEdit.types,
-            memo: reasonEdit.memo.trim() || null,
-            source_title: null,
-          }),
+          body: JSON.stringify(toReasonPayload(reasonEdit, reason?.source_title ?? null)),
         }),
       () => {
         setReasonEdit(null);

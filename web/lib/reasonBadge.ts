@@ -12,3 +12,10 @@ export function reasonLine(types: string[], memo: string | null): string {
   const labels = types.map((t) => labelOf(REASON_TYPES, t)).join(" · ");
   return memo && labels ? `${labels} — ${memo}` : labels;
 }
+
+export function toReasonPayload(
+  edit: { types: string[]; memo: string },
+  sourceTitle: string | null,
+): { types: string[]; memo: string | null; source_title: string | null } {
+  return { types: edit.types, memo: edit.memo.trim() || null, source_title: sourceTitle };
+}

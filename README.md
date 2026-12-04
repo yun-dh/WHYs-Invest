@@ -66,6 +66,8 @@
 - [ ] 매수 화면 후보 조회의 응답 속도(타임아웃 3초)와 DART 일일 요청 한도
 - [ ] 공시가 DART 목록 API에 올라오기까지 지연이 있는지
 
+분류 대상은 유상증자(`유무상증자` 포함)·감자·최대주주 변경·거래정지·상장폐지·공급계약이고, 제목에 `자회사의 주요경영사항` 또는 `종속회사의 주요경영사항`이 들어간 공시는 제외합니다. 우선주 등 `corp_code`가 없는 종목은 공시 수집에서 빠집니다.
+
 **알려진 제약: 알림 시점**
 알림 파이프라인은 GitHub Actions cron으로 돌며, GitHub이 예약 실행을 늦게 시작할 수 있습니다(지연 폭은 측정하지 않음). 장중에 손절가에 닿아도 알림은 다음 날 아침 실행 때 생기고, 알림은 앱을 열어야 보입니다(푸시 없음).
 
@@ -142,7 +144,7 @@ cd web && npm run lint && npm run typecheck && npm test && npm run build
 6. 웹 주소에서 로그인 → 매수 기록 → 보유 목록에 현재가와 수익률이 보이는지 확인한다.
 7. **알림 파이프라인** — GitHub 저장소 Settings → Secrets and variables → Actions에 `DATABASE_URL`(Render와 같은 Supabase 연결 문자열)을 추가한다. Actions 탭의 *pipeline* 워크플로를 *Run workflow*로 수동 실행해(먼저 `evening`, 다음 `morning`) 성공하는지 확인한다. 이후에는 평일 16:30 KST(기록)와 매일 08:00 KST(기록과 판정)에 자동 실행된다. 같은 날 다시 실행해도 알림은 중복되지 않는다.
 8. **DART 공시 (계획 2b)** — 아래 순서로 진행한다. 키는 반드시 본인이 직접 입력하고, 채팅·이슈·커밋에 붙여 넣지 않는다.
-   1. DB 마이그레이션: Render가 배포할 때 `alembic upgrade head`를 자동 실행한다(`stocks.dart_corp_code` 등 추가).
+   1. DB 마이그레이션: Render가 배포할 때 `alembic upgrade head`를 자동 실행한다(마이그레이션 0003이 `news_items` 테이블을 추가한다. `stocks.dart_corp_code` 컬럼은 0001부터 있다).
    2. Render 환경변수에 `DART_API_KEY`를 추가한다(매수 화면의 공시 후보용).
    3. 로컬 셸에서 `corp_code`를 한 번 적재한다. 종목 마스터 적재 뒤에 실행하고, 신규 상장 종목이 생기면 가끔 다시 실행한다. 키가 없으면 안내 메시지와 함께 종료 코드 1로 끝난다.
       ```bash

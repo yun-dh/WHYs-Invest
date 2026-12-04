@@ -219,8 +219,15 @@ def run_pipeline(
     return result
 
 
-def main(argv: list[str] | None = None) -> int:
+def _configure_logging() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    # httpx logs every request URL at INFO, and the DART URL carries the API key.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+
+
+def main(argv: list[str] | None = None) -> int:
+    _configure_logging()
     args = sys.argv[1:] if argv is None else argv
     if len(args) != 1 or args[0] not in MODES:
         logger.error("usage: python -m whypoint.pipeline.run <%s>", "|".join(MODES))

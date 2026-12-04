@@ -1,12 +1,14 @@
+import logging
 from datetime import date, timedelta
 
+import httpx
 import pytest
 from sqlalchemy.orm import Session
 
 from tests.conftest import FakeDart
 from whypoint.models import Alert, NewsItem, Position, PriceSnapshot, SellRule, Stock, Trade
-from whypoint.pipeline.run import DART_DAYS, run_pipeline
-from whypoint.sources.dart import DartError, Disclosure
+from whypoint.pipeline.run import DART_DAYS, _configure_logging, run_pipeline
+from whypoint.sources.dart import DartClient, DartError, Disclosure
 from whypoint.sources.prices import Bar
 
 TODAY = date(2026, 12, 4)
@@ -273,3 +275,18 @@ def test_unexpected_dart_error_keeps_price_results(session, engine, caplog):
     with Session(engine) as fresh:
         assert fresh.query(PriceSnapshot).count() == 1
         assert [a.kind for a in fresh.query(Alert).all()] == ["price_stop"]
+
+
+def test_pipeline_logging_never_prints_the_dart_key(caplog):
+    httpx_logger, httpcore_logger = logging.getLogger("httpx"), logging.getLogger("httpcore")
+    saved = httpx_logger.level, httpcore_logger.level
+    try:
+        caplog.set_level(logging.INFO)
+        _configure_logging()
+        transport = httpx.MockTransport(lambda request: httpx.Response(200, json={"status": "013"}))
+        dart = DartClient("SECRETKEY123", client=httpx.Client(transport=transport))
+        assert dart.disclosures(CORP, TODAY, TODAY) == []
+        assert "SECRETKEY123" not in caplog.text
+    finally:
+        httpx_logger.setLevel(saved[0])
+        httpcore_logger.setLevel(saved[1])

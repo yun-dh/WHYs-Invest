@@ -8,12 +8,13 @@ qualified one, so it stays out of scope until checked against real DART data.
 import re
 
 # Titles about a subsidiary's own matter are not this company's disclosure.
-_SUBSIDIARY = "자회사의주요경영사항"
+_SUBSIDIARY = ("자회사의주요경영사항", "종속회사의주요경영사항")
 
 # (normalized keyword, label), checked in order, first match wins. No keyword is a substring of
-# another, and "유상증자결정" cannot match inside "감자결정" or "무상증자결정".
+# another, and "유상증자결정" cannot match inside "감자결정", "무상증자결정" or "유무상증자결정".
 _KEYWORDS: tuple[tuple[str, str], ...] = (
     ("유상증자결정", "유상증자"),
+    ("유무상증자결정", "유상증자"),
     ("감자결정", "감자"),
     ("최대주주변경", "최대주주 변경"),
     ("매매거래정지", "거래정지"),
@@ -34,7 +35,7 @@ def _normalize(report_nm: str) -> str:
 def important_label(report_nm: str) -> str | None:
     """Short user-facing type name for an important disclosure title, else None."""
     text = _normalize(report_nm)
-    if _SUBSIDIARY in text:
+    if any(marker in text for marker in _SUBSIDIARY):
         return None
     for keyword, label in _KEYWORDS:
         if keyword in text:

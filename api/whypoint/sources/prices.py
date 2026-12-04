@@ -4,6 +4,7 @@ import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Protocol
 
@@ -74,3 +75,51 @@ class MarketPrices:
         with self._lock:
             result = {c: self._cache[c][0] for c in wanted if c in self._cache}
         return {c: v for c, v in result.items() if v > 0}
+
+
+@dataclass(frozen=True)
+class Bar:
+    trade_date: date
+    open: int
+    high: int
+    low: int
+    close: int
+
+
+class BarSource(Protocol):
+    def daily_bars(self, code: str, start: date) -> list[Bar]:
+        """Daily bars from `start`, oldest first. Failures give [], never raise."""
+        ...
+
+
+def _read_frame(code: str, start: date):
+    import FinanceDataReader as fdr
+
+    return fdr.DataReader(code, start.isoformat())
+
+
+def _frame_to_bars(frame) -> list[Bar]:
+    bars = [
+        Bar(
+            trade_date=index.date(),
+            open=int(row["Open"]),
+            high=int(row["High"]),
+            low=int(row["Low"]),
+            close=int(row["Close"]),
+        )
+        for index, row in frame.iterrows()
+    ]
+    return sorted(bars, key=lambda b: b.trade_date)
+
+
+class MarketBars:
+    """Daily bar history via FinanceDataReader, uncached (the pipeline runs twice a day)."""
+
+    def daily_bars(self, code: str, start: date) -> list[Bar]:
+        if not _CODE.fullmatch(code):
+            return []
+        try:
+            return _frame_to_bars(_read_frame(code, start))
+        except Exception as exc:
+            logger.warning("bar lookup failed for %s: %r", code, exc)
+            return []

@@ -1,0 +1,44 @@
+name: pipeline
+
+# Records each held stock's latest daily bar and, in the morning, creates price/chart alerts.
+# Times are UTC: 07:30 UTC = 16:30 KST, 23:00 UTC = 08:00 KST next day.
+# GitHub may start scheduled runs late; the pipeline is idempotent, so a late or repeated run is safe.
+on:
+  schedule:
+    - cron: "30 7 * * 1-5"
+    - cron: "0 23 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "morning (record + alerts) or evening (record only)"
+        required: true
+        default: evening
+        type: choice
+        options:
+          - morning
+          - evening
+
+concurrency: pipeline
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: api
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event.schedule == '30 7 * * 1-5' && 'evening' || 'morning') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: api/pyproject.toml
+      - name: Require the database secret
+        run: test -n "$DATABASE_URL" || { echo "Set the DATABASE_URL repository secret first."; exit 1; }
+      - run: pip install .
+      - name: Run pipeline (${{ env.MODE }})
+        run: python -m whypoint.pipeline.run "$MODE"

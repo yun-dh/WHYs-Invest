@@ -120,6 +120,28 @@ class PositionListItem(BaseModel):
     has_sell_rule: bool
 
 
+class AlertOut(BaseModel):
+    id: str
+    position_id: str
+    stock_code: str
+    stock_name: str
+    kind: str
+    basis: str
+    trade_date: date
+    threshold: int
+    observed: int
+    close: int
+    preset: str | None
+    reason_types: list[str]
+    reason_memo: str | None
+    created_at: datetime
+    read_at: datetime | None
+
+
+class UnreadCountOut(BaseModel):
+    count: int
+
+
 class ReasonTypeStatOut(BaseModel):
     type: str
     count: int

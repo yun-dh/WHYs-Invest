@@ -76,3 +76,22 @@ export type ReviewSummary = {
     avg_holding_days: number;
   }[];
 };
+
+// GET /alerts item (api/whypoint/schemas.py AlertOut).
+export type AlertItem = {
+  id: string;
+  position_id: string;
+  stock_code: string;
+  stock_name: string;
+  kind: "price_target" | "price_stop" | "chart";
+  basis: "close" | "touch";
+  trade_date: string;
+  threshold: number;
+  observed: number;
+  close: number;
+  preset: string | null;
+  reason_types: string[];
+  reason_memo: string | null;
+  created_at: string;
+  read_at: string | null;
+};

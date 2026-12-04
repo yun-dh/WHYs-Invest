@@ -2,8 +2,12 @@
 
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
+import { useApi } from "@/lib/useApi";
 
 export function AppHeader({ title }: { title: string }) {
+  // A failed count just hides the badge; the link still works.
+  const unread = useApi<{ count: number }>("/alerts/unread-count").data?.count ?? 0;
+
   return (
     <header className="mb-4">
       <div className="flex items-center justify-between">
@@ -25,6 +29,14 @@ export function AppHeader({ title }: { title: string }) {
         </Link>
         <Link href="/review" className="underline">
           복기
+        </Link>
+        <Link href="/alerts" className="underline">
+          알림
+          {unread > 0 && (
+            <span className="ml-1 rounded-full bg-red-500 px-1.5 text-xs text-white no-underline">
+              {unread}
+            </span>
+          )}
         </Link>
       </nav>
     </header>

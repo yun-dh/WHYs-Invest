@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { alertMessage } from "./alertText";
+import type { AlertItem } from "./types";
+
+const base: AlertItem = {
+  id: "a",
+  position_id: "p",
+  stock_code: "005930",
+  stock_name: "삼성전자",
+  kind: "price_stop",
+  basis: "close",
+  trade_date: "2026-12-03",
+  threshold: 96000,
+  observed: 95000,
+  close: 95000,
+  preset: null,
+  reason_types: ["earnings"],
+  reason_memo: null,
+  created_at: "2026-12-04T00:00:00Z",
+  read_at: null,
+};
+
+describe("alertMessage", () => {
+  it("states a stop hit on the close", () => {
+    expect(alertMessage(base)).toBe("손절가 96,000원 · 2026년 12월 3일 종가 95,000원 (손절가 이하)");
+  });
+  it("states an intraday touch with the close", () => {
+    expect(alertMessage({ ...base, basis: "touch", observed: 94000, close: 98000 })).toBe(
+      "손절가 96,000원 · 2026년 12월 3일 장중 저가 94,000원 (종가 98,000원)",
+    );
+  });
+  it("states a target hit on the close", () => {
+    expect(
+      alertMessage({ ...base, kind: "price_target", threshold: 110000, observed: 111000, close: 111000 }),
+    ).toBe("목표가 110,000원 · 2026년 12월 3일 종가 111,000원 (목표가 이상)");
+  });
+  it("states a target touch", () => {
+    expect(
+      alertMessage({
+        ...base,
+        kind: "price_target",
+        basis: "touch",
+        threshold: 110000,
+        observed: 112000,
+        close: 105000,
+      }),
+    ).toBe("목표가 110,000원 · 2026년 12월 3일 장중 고가 112,000원 (종가 105,000원)");
+  });
+  it("states a moving-average cross", () => {
+    expect(alertMessage({ ...base, kind: "chart", preset: "below_ma20", threshold: 99500, close: 90000 })).toBe(
+      "2026년 12월 3일 종가 90,000원 · 20일 이동평균 99,500원 아래",
+    );
+    expect(alertMessage({ ...base, kind: "chart", preset: "below_ma60", threshold: 99500, close: 90000 })).toContain(
+      "60일 이동평균",
+    );
+  });
+  it("states a drop below the percent level", () => {
+    expect(alertMessage({ ...base, kind: "chart", preset: "drop_pct", threshold: 90000, close: 89000 })).toBe(
+      "2026년 12월 3일 종가 89,000원 · 평균 매수가 대비 하락 기준 90,000원 이하",
+    );
+  });
+  it("never tells the user to sell", () => {
+    const variants: AlertItem[] = [
+      base,
+      { ...base, basis: "touch" },
+      { ...base, kind: "price_target" },
+      { ...base, kind: "price_target", basis: "touch" },
+      { ...base, kind: "chart", preset: "below_ma20" },
+      { ...base, kind: "chart", preset: "drop_pct" },
+    ];
+    for (const a of variants) {
+      expect(alertMessage(a)).not.toMatch(/팔|매도하|손절하/);
+    }
+  });
+});

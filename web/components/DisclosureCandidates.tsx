@@ -41,7 +41,7 @@ export function DisclosureCandidates({ code, selectedTitle, onSelect }: Props) {
         {hits.map((hit) => {
           const selected = hit.title === selectedTitle;
           return (
-            <li key={`${hit.date}-${hit.title}`}>
+            <li key={hit.url}>
               <button
                 type="button"
                 aria-pressed={selected}

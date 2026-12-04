@@ -67,7 +67,7 @@ export function validateBuyForm(f: BuyFormState, today: string = todayLocal()): 
 
   if (f.later) return errors;
 
-  if (f.reasonTypes.length === 0 && f.memo.trim() !== "") {
+  if (f.reasonTypes.length === 0 && (f.memo.trim() !== "" || f.sourceTitle !== "")) {
     errors.reasonTypes = "이유 유형을 하나 이상 선택하세요";
   }
   if (f.targetPrice.trim() !== "" && parsePositiveInt(f.targetPrice) === null) {
@@ -130,7 +130,9 @@ export function toBuyPayload(f: BuyFormState): BuyPayload {
     price: parsePositiveInt(f.price) ?? 0,
     qty: parsePositiveInt(f.qty) ?? 0,
     reason: hasReason
-      ? { types: f.reasonTypes, memo: f.memo.trim() || null,
+      ? {
+          types: f.reasonTypes,
+          memo: f.memo.trim() || null,
           source_title: f.sourceTitle || null,
         }
       : null,

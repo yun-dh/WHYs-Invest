@@ -25,6 +25,20 @@ describe("validateBuyForm", () => {
     expect(validateBuyForm(form(), TODAY)).toEqual({});
   });
 
+  it("flags a picked disclosure with no reason type", () => {
+    const errors = validateBuyForm(form({ sourceTitle: "공시 제목" }), TODAY);
+    expect(errors.reasonTypes).toBe("이유 유형을 하나 이상 선택하세요");
+  });
+
+  it("ignores a picked disclosure when later is checked", () => {
+    expect(validateBuyForm(form({ later: true, sourceTitle: "공시 제목" }), TODAY).reasonTypes).toBeUndefined();
+  });
+
+  it("accepts a picked disclosure together with a reason type", () => {
+    const errors = validateBuyForm(form({ reasonTypes: ["disclosure"], sourceTitle: "공시 제목" }), TODAY);
+    expect(errors.reasonTypes).toBeUndefined();
+  });
+
   it("requires a stock", () => {
     expect(validateBuyForm(form({ stock: null }), TODAY).stock).toBeDefined();
   });

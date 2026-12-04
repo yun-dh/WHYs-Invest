@@ -201,10 +201,21 @@ def run_pipeline(
             for position in by_code[code]:
                 result.alerts += _alerts_for(session, position, past, as_of)
 
-    if dart is not None:
-        _collect_disclosures(session, by_code, dart, today, result)
-
+    # Price work is durable before the DART step starts, whatever that step does.
     session.commit()
+    if dart is None:
+        return result
+
+    try:
+        _collect_disclosures(session, by_code, dart, today, result)
+        session.commit()
+    except Exception as e:
+        # Type name only: the message of an unknown exception could carry a URL with the key.
+        session.rollback()
+        logger.warning("dart step aborted: %s", type(e).__name__)
+        result.disclosures = result.disclosure_alerts = 0
+        result.dart_skipped = []
+        result.dart_failed = sorted(by_code)
     return result
 
 

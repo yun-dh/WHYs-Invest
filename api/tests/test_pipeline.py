@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 
 import pytest
+from sqlalchemy.orm import Session
 
 from tests.conftest import FakeDart
 from whypoint.models import Alert, NewsItem, Position, PriceSnapshot, SellRule, Stock, Trade
@@ -254,3 +255,21 @@ def test_two_same_type_disclosures_with_different_numbers_alert_twice(session):
     result = run_pipeline(session, "morning", FakeBars({}), TODAY, dart)
     assert result.disclosure_alerts == 2
     assert session.query(Alert).count() == 2
+
+
+class ExplodingDart:
+    def disclosures(self, corp_code, start, end):
+        raise RuntimeError("https://dart.example/list?crtfc_key=SECRET")
+
+
+def test_unexpected_dart_error_keeps_price_results(session, engine, caplog):
+    open_position(session, "u1", "005930", stop=96, corp_code=CORP)
+    fake = FakeBars({"005930": [bar(BEFORE, 100), bar(Y, 95)]})
+    result = run_pipeline(session, "morning", fake, TODAY, ExplodingDart())
+    assert result.dart_failed == ["005930"]
+    assert (result.disclosures, result.disclosure_alerts) == (0, 0)
+    assert "SECRET" not in caplog.text
+    assert "RuntimeError" in caplog.text
+    with Session(engine) as fresh:
+        assert fresh.query(PriceSnapshot).count() == 1
+        assert [a.kind for a in fresh.query(Alert).all()] == ["price_stop"]

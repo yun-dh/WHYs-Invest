@@ -37,8 +37,15 @@
 - 평일 16:30 KST 실행은 알림 없이 일봉 값만 `price_snapshots`에 기록합니다. 마감 후 값이 언제 고정되는지 관찰해 판정 시각을 정하기 위해서입니다
 - 알림 문구는 조건·날짜·관측값과 사용자가 적은 산 이유만 보여 주고, 매도를 권하는 표현은 쓰지 않습니다
 
+**되는 것 (계획 2b, DART 공시, 실제 DART로는 미확인)**
+- 수집: 파이프라인(저녁·아침 모두)이 보유 종목의 DART 공시를 최근 5일치 `news_items`에 모읍니다. `DART_API_KEY`가 없으면 `dart: no key, skipped`를 로그에 남기고 건너뛰며, DART가 실패해도 그날 시세 기록은 잃지 않습니다. 실행 로그에 `disclosures`, `disclosure_alerts`, `dart_skipped`(corp_code 없음), `dart_failed`가 추가됩니다
+- 알림: 제목 키워드로 고른 **중요 공시**가 접수일 당일 또는 그 전에 보유를 시작한 사용자에게 "중요 공시" 알림으로 생깁니다. 알림 목록에는 "{날짜} 공시: {제목}", "중요 공시 · {유형}" 배지, DART 원문 링크(새 탭)가 보입니다
+- 중요 공시 유형: 유상증자, 감자, 최대주주 변경, 거래정지, 상장폐지, 공급계약(단일판매·공급계약 체결/해지)
+- 일부러 뺀 것: 감사의견(제목만으로 적정과 비적정을 구분할 수 없어 실제 확인 전까지 제외), 제목에 "(자회사의 주요경영사항)"이 들어간 공시(회사 본체가 아닌 자회사 사안이라 제외하기로 한 개발자 기본값이며 확정 필요)
+- 매수 화면: 종목을 고르면 최근 7일 DART 공시 제목을 최대 3개 "혹시 이 공시 때문인가요?"로 보여 주고, 하나를 고르면 이유의 `source_title`로 저장됩니다(이유 유형을 하나 이상 골라야 저장). API는 `GET /stocks/{code}/disclosures`이며 DART에 문제가 있으면 빈 목록을 돌려줍니다
+
 **아직 없는 것 (후속 계획)**
-- 공시·뉴스 수집(2b·2c), 이유를 흔드는 소식 알림, LLM 판정과 인용 검증, 평가셋
+- 뉴스 수집(2c), 이유를 흔드는 소식 알림, LLM 판정과 인용 검증, 평가셋
 - 푸시 알림, 데모 계정, 장중 실시간 알림
 - 증권사 API 연동, 미국 주식
 
@@ -49,6 +56,15 @@
 
 **알려진 제약: 시세**
 현재가·수익률은 `FinanceDataReader`(네이버 금융 등, 로그인 불필요)로 종목별 최근 종가를 가져옵니다. 비공식 스크래핑이라 소스 쪽 변경으로 끊길 수 있고, 그 경우 보유 화면은 정상적으로 뜨고 현재가·수익률만 비어 있습니다. 10분간 캐시하며, 소스를 바꿀 때는 `api/whypoint/sources/prices.py`의 `_fetch_close` 한 곳만 고치면 됩니다. 시세는 일봉의 최신 `Close` 값이며 장중 실시간 시세가 아니고, 개인 학습·기록용입니다. 다만 장 마감 뒤에도 이 값이 움직이는 것을 관찰했습니다(2026-12-03 17:40 KST, 삼성전자 당일 행이 1분 간격 두 호출에서 200,500 → 200,000). 원인은 확인하지 못했으므로 "확정 종가"로 간주하지 마세요. 같은 이유로 가격 알림은 당일 봉이 아니라 하루 지난 직전 거래일 봉으로 판정합니다.
+
+**알려진 제약: DART 공시 (계획 2b)**
+지금까지 가짜 DART 응답으로만 검증했습니다. 실제 키를 넣은 뒤 아래를 확인해야 하며, 확인 전에는 분류 결과를 믿지 마세요.
+- [ ] 키워드 문자열이 실제 DART 공시 제목과 맞는지(표기·띄어쓰기 차이로 놓치는 건 없는지)
+- [ ] 감사의견 비적정을 제목만으로 구분할 수 있는지(지금은 제외)
+- [ ] "매매거래정지 및 정지해제"처럼 거래 재개 공시도 `거래정지`에 걸리는지
+- [ ] 상장폐지가 "실질심사" 같은 관련 공시에도 걸리는지
+- [ ] 매수 화면 후보 조회의 응답 속도(타임아웃 3초)와 DART 일일 요청 한도
+- [ ] 공시가 DART 목록 API에 올라오기까지 지연이 있는지
 
 **알려진 제약: 알림 시점**
 알림 파이프라인은 GitHub Actions cron으로 돌며, GitHub이 예약 실행을 늦게 시작할 수 있습니다(지연 폭은 측정하지 않음). 장중에 손절가에 닿아도 알림은 다음 날 아침 실행 때 생기고, 알림은 앱을 열어야 보입니다(푸시 없음).
@@ -107,6 +123,7 @@ cd web && npm run lint && npm run typecheck && npm test && npm run build
 | api | `SUPABASE_JWT_SECRET` | Supabase 프로젝트가 HS256 시크릿으로 서명할 때 |
 | api | `SUPABASE_JWKS_URL` | 비대칭 키로 서명할 때(설정하면 이쪽이 우선) |
 | api | `CORS_ORIGINS` | 웹 주소, 쉼표로 여러 개 (예: `http://localhost:3000`) |
+| api | `DART_API_KEY` | DART OpenAPI 인증키(선택). 없으면 공시 수집·후보 조회를 건너뜀. 로컬은 `api/.env`, 배포는 Render 환경변수와 GitHub Secrets |
 | web | `NEXT_PUBLIC_API_URL` | API 주소 (기본 `http://localhost:8000`) |
 | web | `NEXT_PUBLIC_SUPABASE_URL` | Supabase 프로젝트 URL |
 | web | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon 키 (공개 키) |
@@ -124,6 +141,17 @@ cd web && npm run lint && npm run typecheck && npm test && npm run build
 5. **종목 마스터 적재** — Render 무료 플랜은 쉘이 없을 수 있으므로(확인 필요), 로컬에서 `DATABASE_URL`을 Supabase 주소로 지정해 `python -m whypoint.sources.stock_master`를 한 번 실행한다. `.env`를 고치지 않고 셸에서 일시적으로 지정하는 편이 안전하다.
 6. 웹 주소에서 로그인 → 매수 기록 → 보유 목록에 현재가와 수익률이 보이는지 확인한다.
 7. **알림 파이프라인** — GitHub 저장소 Settings → Secrets and variables → Actions에 `DATABASE_URL`(Render와 같은 Supabase 연결 문자열)을 추가한다. Actions 탭의 *pipeline* 워크플로를 *Run workflow*로 수동 실행해(먼저 `evening`, 다음 `morning`) 성공하는지 확인한다. 이후에는 평일 16:30 KST(기록)와 매일 08:00 KST(기록과 판정)에 자동 실행된다. 같은 날 다시 실행해도 알림은 중복되지 않는다.
+8. **DART 공시 (계획 2b)** — 아래 순서로 진행한다. 키는 반드시 본인이 직접 입력하고, 채팅·이슈·커밋에 붙여 넣지 않는다.
+   1. DB 마이그레이션: Render가 배포할 때 `alembic upgrade head`를 자동 실행한다(`stocks.dart_corp_code` 등 추가).
+   2. Render 환경변수에 `DART_API_KEY`를 추가한다(매수 화면의 공시 후보용).
+   3. 로컬 셸에서 `corp_code`를 한 번 적재한다. 종목 마스터 적재 뒤에 실행하고, 신규 상장 종목이 생기면 가끔 다시 실행한다. 키가 없으면 안내 메시지와 함께 종료 코드 1로 끝난다.
+      ```bash
+      cd api
+      DATABASE_URL=<Supabase 연결 문자열> DART_API_KEY=<직접 입력> .venv/bin/python -m whypoint.sources.dart_corp_codes
+      ```
+      (`api/.env`에 두 값을 넣어 두었다면 환경변수 지정은 생략해도 된다.)
+   4. GitHub Secrets에 `DART_API_KEY`를 추가한다. 워크플로는 이 키가 없어도 실패하지 않고 공시 단계만 건너뛴다.
+   5. Actions의 *pipeline*을 *Run workflow*로 수동 실행하고 로그의 `disclosures`·`dart_failed` 값을 확인한다. 이어서 위 "알려진 제약: DART 공시"의 체크리스트를 실제 응답으로 확인한다.
 
 ## 안전 원칙
 

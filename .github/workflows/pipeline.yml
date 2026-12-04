@@ -1,6 +1,8 @@
 name: pipeline
 
 # Records each held stock's latest daily bar and, in the morning, creates price/chart alerts.
+# It also collects held stocks' DART disclosures and alerts on important ones; without the
+# optional DART_API_KEY secret the disclosure step is skipped and the rest still runs.
 # Times are UTC: 07:30 UTC = 16:30 KST, 23:00 UTC = 08:00 KST next day.
 # GitHub may start scheduled runs late; the pipeline is idempotent, so a late or repeated run is safe.
 on:
@@ -29,6 +31,7 @@ jobs:
         working-directory: api
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DART_API_KEY: ${{ secrets.DART_API_KEY }}
       MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event.schedule == '30 7 * * 1-5' && 'evening' || 'morning') }}
     steps:
       - uses: actions/checkout@v4

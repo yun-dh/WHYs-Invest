@@ -25,6 +25,9 @@ logger = logging.getLogger(__name__)
 
 MODES = ("morning", "evening")
 HISTORY_DAYS = 120  # calendar days; enough for a 60-trading-day moving average plus the day before
+# Recent trading days re-judged each morning, so a skipped or failed run does not lose an alert.
+# Already-recorded days are skipped, so re-judging never duplicates.
+CATCH_UP_DAYS = 5
 
 
 @dataclass
@@ -73,8 +76,8 @@ def _alerts_for(session: Session, position: Position, history: list[Bar], as_of:
 
 
 def run_pipeline(session: Session, mode: str, bars: BarSource, today: date) -> RunResult:
-    """Both modes snapshot each held stock's latest bar; morning also judges the last bar before
-    `today` (today's bar may still be moving, so it is never judged)."""
+    """Both modes snapshot each held stock's latest bar; morning also judges the last
+    CATCH_UP_DAYS bars before `today` (today's bar may still be moving, so it is never judged)."""
     if mode not in MODES:
         raise ValueError(f"mode must be one of {', '.join(MODES)}")
 
@@ -108,11 +111,9 @@ def run_pipeline(session: Session, mode: str, bars: BarSource, today: date) -> R
         if mode != "morning":
             continue
         past = [b for b in history if b.trade_date < today]
-        if not past:
-            continue
-        as_of = past[-1].trade_date
-        for position in by_code[code]:
-            result.alerts += _alerts_for(session, position, past, as_of)
+        for as_of in [b.trade_date for b in past[-CATCH_UP_DAYS:]]:
+            for position in by_code[code]:
+                result.alerts += _alerts_for(session, position, past, as_of)
 
     session.commit()
     return result

@@ -109,7 +109,10 @@ def _frame_to_bars(frame) -> list[Bar]:
         )
         for index, row in frame.iterrows()
     ]
-    return sorted(bars, key=lambda b: b.trade_date)
+    # A zero or negative price (e.g. a suspended day) is not a real quote; judging it would fake
+    # a stop touch, so such bars are left out.
+    valid = [b for b in bars if min(b.open, b.high, b.low, b.close) > 0]
+    return sorted(valid, key=lambda b: b.trade_date)
 
 
 class MarketBars:

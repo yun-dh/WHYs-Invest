@@ -110,8 +110,11 @@ def evaluate(
 ) -> list[Trigger]:
     """Conditions newly met on `as_of`: met that day and not met on the previous bar.
 
-    A previous bar dated before the position was opened counts as not met.
+    A previous bar dated before the position was opened counts as not met, and a day before the
+    position was opened is never judged (those prices were not this position's).
     """
+    if as_of < opened_at:
+        return []
     ordered = sorted(bars, key=lambda b: b.trade_date)
     idx = next((i for i, b in enumerate(ordered) if b.trade_date == as_of), None)
     if idx is None:

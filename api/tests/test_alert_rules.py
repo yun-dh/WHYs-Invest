@@ -91,6 +91,13 @@ def test_previous_day_before_opening_counts_as_not_met():
     assert len(evaluate(b, rule(stop_price=96), 100.0, last(b), last(b))) == 1
 
 
+def test_bar_before_opening_gives_nothing():
+    # Held from the day after the last bar: that bar's prices are not this position's.
+    b = bars(85, 85)
+    opened = last(b) + timedelta(days=3)
+    assert evaluate(b, rule(stop_price=90), 100.0, opened, last(b)) == []
+
+
 def test_missing_as_of_bar_gives_nothing():
     b = bars(100, 95)
     assert evaluate(b, rule(stop_price=96), 100.0, OPEN, last(b) + timedelta(days=1)) == []

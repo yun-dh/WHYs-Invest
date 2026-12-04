@@ -30,6 +30,15 @@ def test_frame_rows_become_bars_in_date_order(monkeypatch):
     ]
 
 
+def test_bars_with_non_positive_prices_are_dropped(monkeypatch):
+    # A suspended day may come back with zero open/high/low; a zero low would fake a stop touch.
+    frame = _frame()
+    frame.loc[frame.index[0], ["Open", "High", "Low"]] = 0
+    monkeypatch.setattr(prices, "_read_frame", lambda code, start: frame)
+    bars = MarketBars().daily_bars("005930", date(2026, 11, 1))
+    assert [b.trade_date for b in bars] == [date(2026, 12, 3)]
+
+
 def test_source_failure_returns_empty(monkeypatch):
     def boom(code, start):
         raise RuntimeError("blocked")

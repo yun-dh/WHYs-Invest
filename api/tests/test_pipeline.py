@@ -112,6 +112,25 @@ def test_position_without_sell_rule_gets_no_alert(session):
     assert run_pipeline(session, "morning", fake, TODAY).alerts == 0
 
 
+def test_missed_morning_run_is_caught_up(session):
+    # Stop first broken on 12/2; the 12/3 morning run never happened. 12/4 must still alert 12/2.
+    open_position(session, "u1", "005930", stop=96)
+    d1, d2 = date(2026, 12, 2), date(2026, 12, 3)
+    fake = FakeBars({"005930": [bar(d1 - timedelta(days=1), 100), bar(d1, 95), bar(d2, 94)]})
+    result = run_pipeline(session, "morning", fake, TODAY)
+    assert [a.trade_date for a in session.query(Alert).all()] == [d1]
+    assert result.alerts == 1
+
+
+def test_catch_up_is_bounded_to_recent_trading_days(session):
+    # A break 6 trading days back, still holding since, is outside the window: no alert.
+    open_position(session, "u1", "005930", stop=96)
+    start = date(2026, 11, 20)
+    closes = [100, 95, 95, 95, 95, 95, 95, 95]
+    fake = FakeBars({"005930": [bar(start + timedelta(days=i), c) for i, c in enumerate(closes)]})
+    assert run_pipeline(session, "morning", fake, TODAY).alerts == 0
+
+
 def test_unknown_mode_is_rejected(session):
     with pytest.raises(ValueError):
         run_pipeline(session, "noon", FakeBars({}), TODAY)

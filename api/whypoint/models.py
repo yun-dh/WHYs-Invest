@@ -144,7 +144,8 @@ class Alert(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
     user_id: Mapped[str] = mapped_column(String, index=True)
     position_id: Mapped[str] = mapped_column(ForeignKey("positions.id"), index=True)
-    kind: Mapped[str] = mapped_column(String)  # 'price_target' | 'price_stop' | 'chart'
+    # 'price_target' | 'price_stop' | 'chart' | 'disclosure' (disclosure: basis=rcept_no)
+    kind: Mapped[str] = mapped_column(String)
     basis: Mapped[str] = mapped_column(String)  # 'close' | 'touch'
     trade_date: Mapped[date] = mapped_column(Date)
     payload: Mapped[dict] = mapped_column(JSON, default=dict)

@@ -128,10 +128,13 @@ class AlertOut(BaseModel):
     kind: str
     basis: str
     trade_date: date
-    threshold: int
-    observed: int
-    close: int
-    preset: str | None
+    threshold: int | None = None
+    observed: int | None = None
+    close: int | None = None
+    preset: str | None = None
+    title: str | None = None
+    url: str | None = None
+    label: str | None = None
     reason_types: list[str]
     reason_memo: str | None
     created_at: datetime

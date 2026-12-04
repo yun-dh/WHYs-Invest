@@ -96,3 +96,57 @@ def test_unknown_alert_is_404(client, auth_as, data):
 
 def test_alerts_require_auth(client):
     assert client.get("/alerts").status_code == 401
+
+
+def _disclosure(session, position, created_at):
+    alert = Alert(
+        user_id=position.user_id,
+        position_id=position.id,
+        kind="disclosure",
+        basis="20261203000123",
+        trade_date=date(2026, 12, 3),
+        payload={"title": "주요사항보고서", "url": "https://dart.example/1", "label": "주요 공시"},
+        created_at=created_at,
+    )
+    session.add(alert)
+    session.flush()
+    return alert
+
+
+def test_disclosure_alert_has_disclosure_fields_and_null_price_fields(
+    client, auth_as, session, data
+):
+    position = session.query(Position).filter_by(user_id="user-1").one()
+    disclosure = _disclosure(session, position, datetime(2026, 12, 5, tzinfo=UTC))
+    session.commit()
+    auth_as("user-1")
+    response = client.get("/alerts")
+    assert response.status_code == 200
+    item = next(a for a in response.json() if a["id"] == disclosure.id)
+    assert item["kind"] == "disclosure"
+    assert item["basis"] == "20261203000123"
+    assert item["title"] == "주요사항보고서"
+    assert item["url"] == "https://dart.example/1"
+    assert item["label"] == "주요 공시"
+    assert item["threshold"] is None
+    assert item["observed"] is None
+    assert item["close"] is None
+    assert item["preset"] is None
+
+
+def test_price_alert_keeps_fields_and_new_fields_are_null(client, auth_as, data):
+    auth_as("user-1")
+    item = next(a for a in client.get("/alerts").json() if a["id"] == data["older"])
+    assert (item["threshold"], item["observed"], item["close"]) == (96, 95, 95)
+    assert item["basis"] == "close"
+    assert item["title"] is None
+    assert item["url"] is None
+    assert item["label"] is None
+
+
+def test_unread_count_includes_disclosure_alerts(client, auth_as, session, data):
+    position = session.query(Position).filter_by(user_id="user-1").one()
+    _disclosure(session, position, datetime(2026, 12, 5, tzinfo=UTC))
+    session.commit()
+    auth_as("user-1")
+    assert client.get("/alerts/unread-count").json() == {"count": 3}

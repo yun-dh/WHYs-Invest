@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 import whypoint.models  # noqa: F401  (register tables on Base.metadata)
-from whypoint.api.deps import get_price_source
+from whypoint.api.deps import get_dart_source, get_price_source
 from whypoint.core.db import Base, get_session
 from whypoint.main import app
 from whypoint.sources.dart import DartError, Disclosure
@@ -67,6 +67,8 @@ def client(engine):
     app.dependency_overrides[get_session] = override_get_session
     # Never let a test reach the real price source (network).
     app.dependency_overrides[get_price_source] = lambda: FakePrices()
+    # Same for DART: tests that need data override this again.
+    app.dependency_overrides[get_dart_source] = lambda: FakeDart({})
     yield TestClient(app)
     app.dependency_overrides.clear()
 

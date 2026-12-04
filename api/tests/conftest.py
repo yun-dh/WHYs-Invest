@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -8,6 +10,7 @@ import whypoint.models  # noqa: F401  (register tables on Base.metadata)
 from whypoint.api.deps import get_price_source
 from whypoint.core.db import Base, get_session
 from whypoint.main import app
+from whypoint.sources.dart import DartError, Disclosure
 
 
 class FakePrices:
@@ -20,6 +23,21 @@ class FakePrices:
     def latest_close(self, codes: list[str]) -> dict[str, int]:
         self.calls.append(list(codes))
         return {c: p for c, p in self.prices.items() if c in codes}
+
+
+class FakeDart:
+    """Deterministic DartSource: {corp_code: [Disclosure, ...] | DartError}; records every call."""
+
+    def __init__(self, by_corp: dict[str, list[Disclosure] | DartError] | None = None):
+        self.by_corp = by_corp or {}
+        self.calls: list[tuple[str, date, date]] = []
+
+    def disclosures(self, corp_code: str, start: date, end: date) -> list[Disclosure]:
+        self.calls.append((corp_code, start, end))
+        value = self.by_corp.get(corp_code, [])
+        if isinstance(value, DartError):
+            raise value
+        return value
 
 
 @pytest.fixture

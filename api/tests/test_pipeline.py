@@ -2,8 +2,10 @@ from datetime import date, timedelta
 
 import pytest
 
-from whypoint.models import Alert, Position, PriceSnapshot, SellRule, Stock, Trade
-from whypoint.pipeline.run import run_pipeline
+from tests.conftest import FakeDart
+from whypoint.models import Alert, NewsItem, Position, PriceSnapshot, SellRule, Stock, Trade
+from whypoint.pipeline.run import DART_DAYS, run_pipeline
+from whypoint.sources.dart import DartError, Disclosure
 from whypoint.sources.prices import Bar
 
 TODAY = date(2026, 12, 4)
@@ -27,9 +29,9 @@ def bar(d, close, low=None, high=None):
     return Bar(d, close, high, low, close)
 
 
-def open_position(session, user, code, stop=None, target=None, status="open"):
+def open_position(session, user, code, stop=None, target=None, status="open", corp_code=None):
     if session.get(Stock, code) is None:
-        session.add(Stock(code=code, name=f"종목{code}", market="KOSPI"))
+        session.add(Stock(code=code, name=f"종목{code}", market="KOSPI", dart_corp_code=corp_code))
     position = Position(user_id=user, stock_code=code, status=status, opened_at=date(2026, 11, 1))
     position.trades.append(Trade(side="buy", traded_at=date(2026, 11, 1), price=100, qty=1))
     position.sell_rule = SellRule(target_price=target, stop_price=stop, notify_on_weaken=True)
@@ -134,3 +136,121 @@ def test_catch_up_is_bounded_to_recent_trading_days(session):
 def test_unknown_mode_is_rejected(session):
     with pytest.raises(ValueError):
         run_pipeline(session, "noon", FakeBars({}), TODAY)
+
+
+CORP = "00126380"
+
+
+def disc(rcept_no, title, d=Y):
+    return Disclosure(rcept_no, title, d, f"https://dart.example/{rcept_no}")
+
+
+IMPORTANT = "유상증자결정"
+ROUTINE = "분기보고서"
+
+
+def test_important_disclosure_is_stored_and_alerted(session):
+    p = open_position(session, "u1", "005930", corp_code=CORP)
+    dart = FakeDart({CORP: [disc("1", IMPORTANT), disc("2", ROUTINE)]})
+    result = run_pipeline(session, "morning", FakeBars({}), TODAY, dart)
+    assert session.query(NewsItem).count() == 2
+    alert = session.query(Alert).one()
+    assert (alert.position_id, alert.kind, alert.basis, alert.trade_date) == (
+        p.id,
+        "disclosure",
+        "1",
+        Y,
+    )
+    assert alert.payload == {
+        "title": IMPORTANT,
+        "url": "https://dart.example/1",
+        "label": "유상증자",
+    }
+    assert (result.disclosures, result.disclosure_alerts) == (2, 1)
+    assert dart.calls == [(CORP, TODAY - timedelta(days=DART_DAYS), TODAY)]
+    item = session.query(NewsItem).filter_by(content_hash="dart:1").one()
+    assert (item.source, item.stock_code, item.published_at) == ("dart", "005930", Y)
+
+
+def test_rerun_does_not_duplicate_disclosures_or_alerts(session):
+    open_position(session, "u1", "005930", corp_code=CORP)
+    dart = FakeDart({CORP: [disc("1", IMPORTANT), disc("2", ROUTINE)]})
+    run_pipeline(session, "morning", FakeBars({}), TODAY, dart)
+    result = run_pipeline(session, "morning", FakeBars({}), TODAY, dart)
+    assert (result.disclosures, result.disclosure_alerts) == (0, 0)
+    assert session.query(NewsItem).count() == 2
+    assert session.query(Alert).count() == 1
+
+
+def test_same_rcept_no_twice_in_one_run_is_stored_once(session):
+    open_position(session, "u1", "005930", corp_code=CORP)
+    dart = FakeDart({CORP: [disc("1", IMPORTANT), disc("1", IMPORTANT)]})
+    result = run_pipeline(session, "morning", FakeBars({}), TODAY, dart)
+    assert result.disclosures == 1
+    assert session.query(NewsItem).count() == 1
+    assert session.query(Alert).count() == 1
+
+
+def test_two_holders_each_get_an_alert_but_one_news_item(session):
+    open_position(session, "u1", "005930", corp_code=CORP)
+    open_position(session, "u2", "005930", corp_code=CORP)
+    dart = FakeDart({CORP: [disc("1", IMPORTANT)]})
+    result = run_pipeline(session, "morning", FakeBars({}), TODAY, dart)
+    assert sorted(a.user_id for a in session.query(Alert).all()) == ["u1", "u2"]
+    assert session.query(NewsItem).count() == 1
+    assert len(dart.calls) == 1
+    assert result.disclosure_alerts == 2
+
+
+def test_disclosure_before_opened_at_is_stored_without_alert(session):
+    open_position(session, "u1", "005930", corp_code=CORP)  # opened 2026-11-01
+    dart = FakeDart({CORP: [disc("1", IMPORTANT, d=date(2026, 10, 31))]})
+    run_pipeline(session, "morning", FakeBars({}), TODAY, dart)
+    assert session.query(NewsItem).count() == 1
+    assert session.query(Alert).count() == 0
+
+
+def test_stock_without_corp_code_is_skipped(session):
+    open_position(session, "u1", "005930")
+    dart = FakeDart({})
+    result = run_pipeline(session, "morning", FakeBars({}), TODAY, dart)
+    assert result.dart_skipped == ["005930"]
+    assert dart.calls == []
+
+
+def test_dart_error_fails_only_that_stock_and_prices_still_run(session):
+    open_position(session, "u1", "005930", stop=96, corp_code=CORP)
+    open_position(session, "u1", "000660", corp_code="00164779")
+    dart = FakeDart({CORP: DartError("boom"), "00164779": [disc("9", IMPORTANT)]})
+    fake = FakeBars({"005930": [bar(BEFORE, 100), bar(Y, 95)]})
+    result = run_pipeline(session, "morning", fake, TODAY, dart)
+    assert result.dart_failed == ["005930"]
+    assert session.query(PriceSnapshot).count() == 1
+    assert [a.kind for a in session.query(Alert).filter_by(user_id="u1").all()].count(
+        "price_stop"
+    ) == 1
+    assert result.disclosures == 1
+
+
+def test_no_dart_source_skips_disclosure_step(session):
+    open_position(session, "u1", "005930", corp_code=CORP)
+    result = run_pipeline(session, "morning", FakeBars({}), TODAY)
+    assert (result.disclosures, result.disclosure_alerts) == (0, 0)
+    assert (result.dart_skipped, result.dart_failed) == ([], [])
+    assert session.query(NewsItem).count() == 0
+
+
+@pytest.mark.parametrize("mode", ["morning", "evening"])
+def test_both_modes_collect_disclosures(session, mode):
+    open_position(session, "u1", "005930", corp_code=CORP)
+    dart = FakeDart({CORP: [disc("1", IMPORTANT)]})
+    result = run_pipeline(session, mode, FakeBars({}), TODAY, dart)
+    assert (result.disclosures, result.disclosure_alerts) == (1, 1)
+
+
+def test_two_same_type_disclosures_with_different_numbers_alert_twice(session):
+    open_position(session, "u1", "005930", corp_code=CORP)
+    dart = FakeDart({CORP: [disc("1", IMPORTANT), disc("2", IMPORTANT)]})
+    result = run_pipeline(session, "morning", FakeBars({}), TODAY, dart)
+    assert result.disclosure_alerts == 2
+    assert session.query(Alert).count() == 2

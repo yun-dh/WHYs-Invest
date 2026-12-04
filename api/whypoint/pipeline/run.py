@@ -16,9 +16,11 @@ from sqlalchemy.orm import Session
 from whypoint.alerts.rules import RuleSpec, evaluate
 from whypoint.core.config import get_settings
 from whypoint.core.db import make_engine
+from whypoint.disclosures.rules import important_label
 from whypoint.holdings.calc import avg_cost
 from whypoint.holdings.service import trade_rows
-from whypoint.models import Alert, Position, PriceSnapshot
+from whypoint.models import Alert, NewsItem, Position, PriceSnapshot, Stock
+from whypoint.sources.dart import DartClient, DartError, DartSource
 from whypoint.sources.prices import Bar, BarSource, MarketBars
 
 logger = logging.getLogger(__name__)
@@ -28,6 +30,7 @@ HISTORY_DAYS = 120  # calendar days; enough for a 60-trading-day moving average 
 # Recent trading days re-judged each morning, so a skipped or failed run does not lose an alert.
 # Already-recorded days are skipped, so re-judging never duplicates.
 CATCH_UP_DAYS = 5
+DART_DAYS = 5  # calendar days of disclosures re-read each run; dedup makes overlap harmless
 
 
 @dataclass
@@ -35,6 +38,10 @@ class RunResult:
     snapshots: int = 0
     alerts: int = 0
     failed_codes: list[str] = field(default_factory=list)
+    disclosures: int = 0
+    disclosure_alerts: int = 0
+    dart_skipped: list[str] = field(default_factory=list)
+    dart_failed: list[str] = field(default_factory=list)
 
 
 def _alerts_for(session: Session, position: Position, history: list[Bar], as_of: date) -> int:
@@ -75,7 +82,86 @@ def _alerts_for(session: Session, position: Position, history: list[Bar], as_of:
     return created
 
 
-def run_pipeline(session: Session, mode: str, bars: BarSource, today: date) -> RunResult:
+def _collect_disclosures(
+    session: Session,
+    by_code: dict[str, list[Position]],
+    dart: DartSource,
+    today: date,
+    result: RunResult,
+) -> None:
+    """Store each new disclosure once per rcept_no and alert every holder who held it on the
+    receipt date, for important types only. Nothing here commits."""
+    seen_hashes: set[str] = set()
+    seen_alerts: set[tuple[str, str, date]] = set()
+    for code in sorted(by_code):
+        stock = session.get(Stock, code)
+        corp_code = stock.dart_corp_code if stock else None
+        if not corp_code:
+            result.dart_skipped.append(code)
+            continue
+        try:
+            found = dart.disclosures(corp_code, today - timedelta(days=DART_DAYS), today)
+        except DartError as e:
+            logger.warning("dart failed for %s: %s", code, e)
+            result.dart_failed.append(code)
+            continue
+
+        hashes = {f"dart:{d.rcept_no}" for d in found}
+        known = set(
+            session.scalars(select(NewsItem.content_hash).where(NewsItem.content_hash.in_(hashes)))
+        )
+        position_ids = [p.id for p in by_code[code]]
+        rows = session.execute(
+            select(Alert.position_id, Alert.basis, Alert.trade_date).where(
+                Alert.kind == "disclosure", Alert.position_id.in_(position_ids)
+            )
+        )
+        seen_alerts.update((pid, basis, d) for pid, basis, d in rows)
+
+        for d in found:
+            content_hash = f"dart:{d.rcept_no}"
+            if content_hash not in known and content_hash not in seen_hashes:
+                session.add(
+                    NewsItem(
+                        source="dart",
+                        stock_code=code,
+                        title=d.report_nm,
+                        url=d.url,
+                        published_at=d.rcept_date,
+                        content_hash=content_hash,
+                    )
+                )
+                seen_hashes.add(content_hash)
+                result.disclosures += 1
+
+            label = important_label(d.report_nm)
+            if label is None:
+                continue
+            for position in by_code[code]:
+                key = (position.id, d.rcept_no, d.rcept_date)
+                if d.rcept_date < position.opened_at or key in seen_alerts:
+                    continue
+                seen_alerts.add(key)
+                session.add(
+                    Alert(
+                        user_id=position.user_id,
+                        position_id=position.id,
+                        kind="disclosure",
+                        basis=d.rcept_no,
+                        trade_date=d.rcept_date,
+                        payload={"title": d.report_nm, "url": d.url, "label": label},
+                    )
+                )
+                result.disclosure_alerts += 1
+
+
+def run_pipeline(
+    session: Session,
+    mode: str,
+    bars: BarSource,
+    today: date,
+    dart: DartSource | None = None,
+) -> RunResult:
     """Both modes snapshot each held stock's latest bar; morning also judges the last
     CATCH_UP_DAYS bars before `today` (today's bar may still be moving, so it is never judged)."""
     if mode not in MODES:
@@ -115,6 +201,9 @@ def run_pipeline(session: Session, mode: str, bars: BarSource, today: date) -> R
             for position in by_code[code]:
                 result.alerts += _alerts_for(session, position, past, as_of)
 
+    if dart is not None:
+        _collect_disclosures(session, by_code, dart, today, result)
+
     session.commit()
     return result
 
@@ -128,15 +217,24 @@ def main(argv: list[str] | None = None) -> int:
 
     today = datetime.now(ZoneInfo("Asia/Seoul")).date()
     engine = make_engine(get_settings().database_url)
+    api_key = get_settings().dart_api_key
+    dart = DartClient(api_key) if api_key else None
+    if dart is None:
+        logger.info("dart: no key, skipped")
     with Session(engine) as session:
-        result = run_pipeline(session, args[0], MarketBars(), today)
+        result = run_pipeline(session, args[0], MarketBars(), today, dart)
     logger.info(
-        "mode=%s today=%s snapshots=%d alerts=%d failed_codes=%s",
+        "mode=%s today=%s snapshots=%d alerts=%d failed_codes=%s "
+        "disclosures=%d disclosure_alerts=%d dart_skipped=%s dart_failed=%s",
         args[0],
         today,
         result.snapshots,
         result.alerts,
         result.failed_codes,
+        result.disclosures,
+        result.disclosure_alerts,
+        result.dart_skipped,
+        result.dart_failed,
     )
     return 0
 

@@ -71,6 +71,9 @@ class Position(Base):
     sell_review: Mapped["SellReview | None"] = relationship(
         back_populates="position", cascade="all, delete-orphan", uselist=False
     )
+    alerts: Mapped[list["Alert"]] = relationship(
+        back_populates="position", cascade="all, delete-orphan"
+    )
 
 
 class Trade(Base):
@@ -128,3 +131,42 @@ class SellReview(Base):
     holding_days: Mapped[int] = mapped_column(Integer)
 
     position: Mapped[Position] = relationship(back_populates="sell_review")
+
+
+class Alert(Base):
+    __tablename__ = "alerts"
+    __table_args__ = (
+        UniqueConstraint(
+            "position_id", "kind", "basis", "trade_date", name="uq_alert_per_condition_day"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(String, index=True)
+    position_id: Mapped[str] = mapped_column(ForeignKey("positions.id"), index=True)
+    kind: Mapped[str] = mapped_column(String)  # 'price_target' | 'price_stop' | 'chart'
+    basis: Mapped[str] = mapped_column(String)  # 'close' | 'touch'
+    trade_date: Mapped[date] = mapped_column(Date)
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    judgment_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    user_action: Mapped[str | None] = mapped_column(String, nullable=True)
+
+    position: Mapped[Position] = relationship(back_populates="alerts")
+
+
+class PriceSnapshot(Base):
+    """Append-only log of the latest daily bar seen by each pipeline run."""
+
+    __tablename__ = "price_snapshots"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    code: Mapped[str] = mapped_column(String(6), index=True)
+    trade_date: Mapped[date] = mapped_column(Date)
+    open: Mapped[int] = mapped_column(Integer)
+    high: Mapped[int] = mapped_column(Integer)
+    low: Mapped[int] = mapped_column(Integer)
+    close: Mapped[int] = mapped_column(Integer)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    run: Mapped[str] = mapped_column(String)  # 'morning' | 'evening'

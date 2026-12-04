@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from whypoint.models import Position, ReasonCard, Stock, Trade
+from whypoint.models import Alert, Position, PriceSnapshot, ReasonCard, Stock, Trade
 
 
 def _stock(session, code="005930"):
@@ -67,3 +67,60 @@ def test_duplicate_reason_card_version_is_rejected(session, user_id):
     session.add(position)
     with pytest.raises(IntegrityError):
         session.commit()
+
+
+def test_duplicate_alert_for_same_condition_and_day_is_rejected(session, user_id):
+    _stock(session)
+    position = _position(user_id)
+    session.add(position)
+    session.flush()
+    for _ in range(2):
+        session.add(
+            Alert(
+                user_id=user_id,
+                position_id=position.id,
+                kind="price_stop",
+                basis="close",
+                trade_date=date(2026, 12, 3),
+                payload={},
+            )
+        )
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+def test_deleting_position_deletes_its_alerts(session, user_id):
+    _stock(session)
+    position = _position(user_id)
+    position.alerts.append(
+        Alert(
+            user_id=user_id,
+            kind="chart",
+            basis="close",
+            trade_date=date(2026, 12, 3),
+            payload={"preset": "below_ma20"},
+        )
+    )
+    session.add(position)
+    session.commit()
+    session.delete(position)
+    session.commit()
+    assert session.query(Alert).count() == 0
+
+
+def test_price_snapshot_roundtrip(session):
+    session.add(
+        PriceSnapshot(
+            code="005930",
+            trade_date=date(2026, 12, 3),
+            open=195500,
+            high=202000,
+            low=194500,
+            close=200000,
+            run="evening",
+        )
+    )
+    session.commit()
+    row = session.query(PriceSnapshot).one()
+    assert (row.close, row.run) == (200000, "evening")
+    assert row.fetched_at is not None

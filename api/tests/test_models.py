@@ -3,7 +3,15 @@ from datetime import date
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from whypoint.models import Alert, Position, PriceSnapshot, ReasonCard, Stock, Trade
+from whypoint.models import (
+    Alert,
+    NewsItem,
+    Position,
+    PriceSnapshot,
+    ReasonCard,
+    Stock,
+    Trade,
+)
 
 
 def _stock(session, code="005930"):
@@ -124,3 +132,37 @@ def test_price_snapshot_roundtrip(session):
     row = session.query(PriceSnapshot).one()
     assert (row.close, row.run) == (200000, "evening")
     assert row.fetched_at is not None
+
+
+def _news(content_hash="dart:20261203000001"):
+    return NewsItem(
+        source="dart",
+        stock_code="005930",
+        title="주요사항보고서",
+        url="https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261203000001",
+        published_at=date(2026, 12, 3),
+        content_hash=content_hash,
+    )
+
+
+def test_news_item_roundtrip_defaults(session):
+    session.add(_news())
+    session.commit()
+    row = session.query(NewsItem).one()
+    assert row.body_text is None
+    assert row.published_at == date(2026, 12, 3)
+    assert row.fetched_at is not None
+
+
+def test_news_item_content_hash_is_unique(session):
+    session.add(_news())
+    session.flush()
+    session.add(_news())
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+def test_news_items_with_different_hashes_are_stored(session):
+    session.add_all([_news("dart:1"), _news("dart:2")])
+    session.commit()
+    assert session.query(NewsItem).count() == 2

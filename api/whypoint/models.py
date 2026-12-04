@@ -170,3 +170,19 @@ class PriceSnapshot(Base):
     close: Mapped[int] = mapped_column(Integer)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     run: Mapped[str] = mapped_column(String)  # 'morning' | 'evening'
+
+
+class NewsItem(Base):
+    """A collected disclosure or news article; content_hash dedupes re-collection."""
+
+    __tablename__ = "news_items"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    source: Mapped[str] = mapped_column(String)  # 'dart'
+    stock_code: Mapped[str] = mapped_column(String(6), index=True)
+    title: Mapped[str] = mapped_column(String)
+    url: Mapped[str] = mapped_column(String)
+    published_at: Mapped[date] = mapped_column(Date)
+    body_text: Mapped[str | None] = mapped_column(String, nullable=True)
+    content_hash: Mapped[str] = mapped_column(String, unique=True)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

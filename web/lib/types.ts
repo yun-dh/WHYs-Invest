@@ -83,13 +83,18 @@ export type AlertItem = {
   position_id: string;
   stock_code: string;
   stock_name: string;
-  kind: "price_target" | "price_stop" | "chart";
-  basis: "close" | "touch";
+  kind: "price_target" | "price_stop" | "chart" | "disclosure";
+  // "close" | "touch" for price alerts; the DART receipt number for disclosures.
+  basis: string;
+  // The trading day for price alerts; the receipt date for disclosures.
   trade_date: string;
-  threshold: number;
-  observed: number;
-  close: number;
+  threshold: number | null;
+  observed: number | null;
+  close: number | null;
   preset: string | null;
+  title: string | null;
+  url: string | null;
+  label: string | null;
   reason_types: string[];
   reason_memo: string | null;
   created_at: string;

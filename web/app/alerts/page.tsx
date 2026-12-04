@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { AuthGate } from "@/components/AuthGate";
-import { alertMessage } from "@/lib/alertText";
+import { alertMessage, isDartUrl } from "@/lib/alertText";
 import { apiFetch } from "@/lib/api";
 import { reasonLine } from "@/lib/reasonBadge";
 import type { AlertItem } from "@/lib/types";
@@ -39,10 +39,25 @@ function AlertRow({ alert }: { alert: AlertItem }) {
           {unread && <span className="h-2 w-2 rounded-full bg-red-500" aria-label="안 읽음" />}
           <span className="font-medium">{alert.stock_name}</span>
           <span className="text-xs text-zinc-500">{alert.stock_code}</span>
+          {alert.kind === "disclosure" && (
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">
+              {alert.label ? `중요 공시 · ${alert.label}` : "중요 공시"}
+            </span>
+          )}
         </div>
         <p className="mt-1 text-sm text-zinc-800">{alertMessage(alert)}</p>
         {reason && <p className="mt-1 text-xs text-zinc-500">산 이유: {reason}</p>}
       </button>
+      {alert.kind === "disclosure" && isDartUrl(alert.url) && (
+        <a
+          href={alert.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-1 inline-block px-1 text-xs text-zinc-600 underline"
+        >
+          공시 원문 보기 (DART)
+        </a>
+      )}
     </li>
   );
 }
@@ -68,7 +83,8 @@ function AlertsPage() {
         </ul>
       )}
       <p className="mt-4 text-xs text-zinc-500">
-        가격 알림은 직전 거래일 일봉(종가·장중 고가·저가) 기준으로 매일 아침 확인해요.
+        가격 알림은 직전 거래일 일봉(종가·장중 고가·저가) 기준으로 매일 아침 확인해요. 중요 공시는
+        아침·저녁 실행 때 모아서 확인해요.
       </p>
     </main>
   );

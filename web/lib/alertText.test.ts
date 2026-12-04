@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alertMessage } from "./alertText";
+import { alertMessage, isDartUrl } from "./alertText";
 import type { AlertItem } from "./types";
 
 const base: AlertItem = {
@@ -14,10 +14,25 @@ const base: AlertItem = {
   observed: 95000,
   close: 95000,
   preset: null,
+  title: null,
+  url: null,
+  label: null,
   reason_types: ["earnings"],
   reason_memo: null,
   created_at: "2026-12-04T00:00:00Z",
   read_at: null,
+};
+
+const disclosure: AlertItem = {
+  ...base,
+  kind: "disclosure",
+  basis: "20261203000123",
+  threshold: null,
+  observed: null,
+  close: null,
+  title: "유상증자결정",
+  url: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261203000123",
+  label: "자금 조달",
 };
 
 describe("alertMessage", () => {
@@ -67,9 +82,39 @@ describe("alertMessage", () => {
       { ...base, kind: "price_target", basis: "touch" },
       { ...base, kind: "chart", preset: "below_ma20" },
       { ...base, kind: "chart", preset: "drop_pct" },
+      disclosure,
+      { ...disclosure, title: null },
+      { ...base, threshold: null },
     ];
     for (const a of variants) {
       expect(alertMessage(a)).not.toMatch(/팔|매도하|손절하/);
     }
+  });
+  it("states a disclosure with its title", () => {
+    expect(alertMessage(disclosure)).toBe("2026년 12월 3일 공시: 유상증자결정");
+  });
+  it("falls back when the disclosure has no title", () => {
+    expect(alertMessage({ ...disclosure, title: null })).toBe("2026년 12월 3일 중요 공시");
+  });
+  it("falls back to a neutral line when a price alert lacks its numbers", () => {
+    expect(alertMessage({ ...base, threshold: null })).toBe("2026년 12월 3일 알림");
+    expect(alertMessage({ ...base, kind: "price_target", observed: null })).toBe("2026년 12월 3일 알림");
+    expect(alertMessage({ ...base, basis: "touch", close: null })).toBe("2026년 12월 3일 알림");
+    expect(alertMessage({ ...base, kind: "chart", preset: "below_ma20", close: null })).toBe(
+      "2026년 12월 3일 알림",
+    );
+    expect(alertMessage({ ...base, kind: "chart", preset: "drop_pct", threshold: null })).toBe(
+      "2026년 12월 3일 알림",
+    );
+  });
+});
+
+describe("isDartUrl", () => {
+  it("accepts only DART https links", () => {
+    expect(isDartUrl("https://dart.fss.or.kr/dsaf001/main.do?rcpNo=1")).toBe(true);
+    expect(isDartUrl("http://dart.fss.or.kr/x")).toBe(false);
+    expect(isDartUrl("https://dart.fss.or.kr.evil.com/x")).toBe(false);
+    expect(isDartUrl("javascript:alert(1)")).toBe(false);
+    expect(isDartUrl(null)).toBe(false);
   });
 });

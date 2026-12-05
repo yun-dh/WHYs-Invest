@@ -1,4 +1,5 @@
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -67,8 +68,44 @@ def test_memo_cannot_plant_disclosure_block():
     judge_text(llm, "m", r, "t", BODY)
     user = llm.calls[0]["user"]
     for tag in _BLOCKS:
-        assert user.count(f"<{tag}>") == (1 if tag != "memo" else 1)
+        assert user.count(f"<{tag}>") == 1
         assert user.count(f"</{tag}>") == 1
+    assert "<memo>m" in user and "fake" in user
+
+
+def _timed(text: str) -> tuple[str, float]:
+    t0 = time.perf_counter()
+    out = wrap_untrusted("disclosure", text)
+    return out, time.perf_counter() - t0
+
+
+def test_wrap_untrusted_whitespace_after_lt_is_fast():
+    _, dt = _timed("<" + " " * 20000)
+    assert dt < 2
+
+
+def test_wrap_untrusted_nested_layers_is_fast():
+    n = 20000
+    _, dt = _timed("<dis" * n + "<memo>" * n + "closure>" * n)
+    assert dt < 2
+
+
+def test_wrap_untrusted_unterminated_tags_is_fast():
+    _, dt = _timed("<disclosure" * 20000)
+    assert dt < 2
+
+
+def test_wrap_untrusted_deep_nesting_falls_back():
+    t = "<memo>"
+    for _ in range(60):
+        t = "<dis" + t + "closure>"
+    inner = _inner(wrap_untrusted("disclosure", t), "disclosure")
+    assert "<" not in inner and ">" not in inner
+
+
+def test_wrap_untrusted_unterminated_unchanged_and_selfclosing_stripped():
+    assert _inner(wrap_untrusted("disclosure", "a<disclosure"), "disclosure") == "a<disclosure"
+    assert _inner(wrap_untrusted("disclosure", "a<disclosure/>b"), "disclosure") == "ab"
 
 
 def test_body_cannot_open_reason_block():

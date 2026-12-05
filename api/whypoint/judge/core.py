@@ -14,7 +14,11 @@ ENRICH_PROMPT_VERSION = "enrich_v1"
 _PROMPT_DIR = Path(__file__).parent / "prompts"
 _LABELS = ["support", "weaken", "unrelated"]
 _MAX_KEYWORDS = 8
-_BLOCK_TAG = re.compile(r"<\s*/?\s*(?:reason|memo|disclosure_title|disclosure)\b[^>]*>", re.I)
+# One [\s/]* class and [^<>]* (stops at the next '<') keep matching linear on hostile input.
+_BLOCK_TAG = re.compile(r"<[\s/]*(?:reason|memo|disclosure_title|disclosure)\b[^<>]*>", re.I)
+_MAX_STRIP_PASSES = 50
+# Generous safety cap (bodies are already cut to ~8000 chars upstream); shorter text is untouched.
+_MAX_WRAP_CHARS = 200_000
 
 JUDGE_SCHEMA = {
     "type": "object",
@@ -77,11 +81,15 @@ def wrap_untrusted(tag: str, text: str) -> str:
     """Wrap text in <tag>…</tag>; remove every block tag (all four, whitespace/attribute tolerant,
     case-insensitive) from the text, repeating until stable so split forgeries like
     '</mem</memo>o>' cannot reassemble. Not HTML-escaped: quotes must match the raw body."""
-    while True:
+    text = text[:_MAX_WRAP_CHARS]
+    for _ in range(_MAX_STRIP_PASSES):
         cleaned = _BLOCK_TAG.sub("", text)
         if cleaned == text:
             break
         text = cleaned
+    else:
+        # Still changing after the pass budget: drop every angle bracket so no tag can survive.
+        text = text.replace("<", "").replace(">", "")
     return f"<{tag}>{text}</{tag}>"
 
 

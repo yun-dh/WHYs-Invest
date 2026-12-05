@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     supabase_jwt_secret: str | None = None
     supabase_jwks_url: str | None = None
     dart_api_key: str | None = None
+    anthropic_api_key: str | None = None
+    judge_model: str = "claude-haiku-5-5"
+    doc_max_chars: int = 8000
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
 
     @field_validator("cors_origins", mode="before")

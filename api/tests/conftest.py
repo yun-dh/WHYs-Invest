@@ -9,8 +9,29 @@ from sqlalchemy.pool import StaticPool
 import whypoint.models  # noqa: F401  (register tables on Base.metadata)
 from whypoint.api.deps import get_dart_source, get_price_source
 from whypoint.core.db import Base, get_session
+from whypoint.judge.llm import LlmResult
 from whypoint.main import app
 from whypoint.sources.dart import DartError, Disclosure
+
+
+class FakeLlm:
+    """Deterministic LlmClient. `responses`: list of dict | Exception consumed in order, or a
+    callable `(call) -> dict | Exception`. Records every call (model, system, user, schema)."""
+
+    def __init__(self, responses=None):
+        self.responses = responses if responses is not None else []
+        self.calls: list[dict] = []
+
+    def complete_json(self, *, model, system, user, schema, max_tokens=1024):
+        call = {"model": model, "system": system, "user": user, "schema": schema}
+        self.calls.append(call)
+        if callable(self.responses):
+            value = self.responses(call)
+        else:
+            value = self.responses[len(self.calls) - 1]
+        if isinstance(value, Exception):
+            raise value
+        return LlmResult(value, 10, 5)
 
 
 class FakePrices:

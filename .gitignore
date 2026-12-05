@@ -14,6 +14,8 @@ node_modules/
 .env
 .env.*
 !.env.example
+# Exported production disclosure text (local scratch)
+eval/data/items.jsonl
 # Local tooling
 .superpowers/
 .DS_Store

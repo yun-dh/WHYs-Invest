@@ -1,0 +1,46 @@
+"""Export collected disclosures to eval/data/items.jsonl (unlabeled candidates).
+
+Usage (repo root, api venv):  api/.venv/bin/python eval/export_items.py [--out PATH] [--limit N]
+Needs DATABASE_URL and DART_API_KEY in the environment (or api/.env). Read-only on the database.
+Keys are never printed. items.jsonl is local scratch: do not commit it.
+"""
+
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "api"))
+
+from sqlalchemy.orm import sessionmaker  # noqa: E402
+
+from whypoint.core.config import Settings, get_settings  # noqa: E402
+from whypoint.core.db import make_engine  # noqa: E402
+from whypoint.judge.export import export_items  # noqa: E402
+from whypoint.sources.dart import DartClient  # noqa: E402
+
+_DEFAULT_OUT = Path(__file__).resolve().parent / "data" / "items.jsonl"
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Export disclosures as unlabeled eval items.")
+    ap.add_argument("--out", type=Path, default=_DEFAULT_OUT)
+    ap.add_argument("--limit", type=int, default=None, help="max rows to write")
+    args = ap.parse_args(argv)
+
+    settings = get_settings()
+    if not settings.dart_api_key:
+        print("DART_API_KEY is not set; export it (or set it in api/.env) and retry.")
+        return 1
+    if settings.database_url == Settings.model_fields["database_url"].default:
+        print("DATABASE_URL is not set; export it (or set it in api/.env) and retry.")
+        return 1
+    dart = DartClient(settings.dart_api_key, timeout=30.0)
+    factory = sessionmaker(make_engine(settings.database_url))
+    with factory() as session:
+        count = export_items(session, dart, args.out, args.limit, settings.doc_max_chars)
+    print(f"wrote {count} items to {args.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

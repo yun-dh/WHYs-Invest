@@ -21,6 +21,15 @@
 
 러너는 `reviewed == true`, `human_label`이 있고, 요청한 split과 일치하는 행만 씁니다. 사람이 직접 확인해 `human_label`을 채우고 `reviewed`를 `true`로 바꾼 행만 점수에 들어갑니다. 정답은 `human_label`이고 `draft_label`은 참고용 초안입니다.
 
+## 공시 내보내기 (items.jsonl)
+
+```
+DATABASE_URL=<연결 문자열> DART_API_KEY=<직접 입력> api/.venv/bin/python eval/export_items.py [--out eval/data/items.jsonl] [--limit N]
+```
+
+`news_items`를 최신 접수일 순으로 읽어 `{id, stock_code, title, body}`를 한 줄씩 씁니다. 저장된 `body_text`가 있으면 쓰고, 없으면 DART에서 가져오며 `doc_max_chars`로 자릅니다. DB는 읽기만 하고(본문을 되써 넣지 않음) 키는 출력하지 않습니다. 본문을 못 구한 공시는 건너뛰고 건수를 stderr에 적습니다. 키가 없으면 안내 메시지와 종료 코드 1입니다.
+`items.jsonl`은 실제 공시 본문이 든 **로컬 작업 파일**이므로 커밋하지 마세요(루트 `.gitignore`가 막지만 `git add -f`는 막지 못합니다). 이 파일은 라벨이 없어 러너가 건너뜁니다.
+
 ## 실행
 
 저장소 루트에서 api venv로 실행합니다(스크립트가 `api/`를 `sys.path`에 추가하므로 `PYTHONPATH`는 필요 없습니다).

@@ -18,7 +18,7 @@
 | Render 서버에서 시세 조회 | 보유 카드의 현재가를 증권 사이트 종가와 직접 대조 |
 | 종목 마스터 2,771개 적재 | 적재 스크립트 출력 |
 
-아직 배포 환경에서 확인하지 않은 것: 이유·팔 조건 수정, 매도 기록, 복기 화면, 마지막 거래 취소(자동 테스트는 있음: API 255개, 웹 88개). Render 무료 플랜은 15분간 요청이 없으면 잠들어 첫 요청이 50초가량 느릴 수 있습니다.
+아직 배포 환경에서 확인하지 않은 것: 이유·팔 조건 수정, 매도 기록, 복기 화면, 마지막 거래 취소(자동 테스트는 있음: API 377개, 웹 88개). Render 무료 플랜은 15분간 요청이 없으면 잠들어 첫 요청이 50초가량 느릴 수 있습니다.
 
 ## 지금 되는 것 / 아직 안 되는 것
 
@@ -44,8 +44,29 @@
 - 일부러 뺀 것: 감사의견(제목만으로 적정과 비적정을 구분할 수 없어 실제 확인 전까지 제외), 제목에 "(자회사의 주요경영사항)"이 들어간 공시(회사 본체가 아닌 자회사 사안이라 제외하기로 한 개발자 기본값이며 확정 필요)
 - 매수 화면: 종목을 고르면 최근 7일 DART 공시 제목을 최대 3개 "혹시 이 공시 때문인가요?"로 보여 주고, 하나를 고르면 이유의 `source_title`로 저장됩니다(이유 유형을 하나 이상 골라야 저장). API는 `GET /stocks/{code}/disclosures`이며 DART에 문제가 있으면 빈 목록을 돌려줍니다
 
+**되는 것 (계획 3a, shadow mode, 실제 LLM·DART 본문으로는 미확인)**
+- 사용자에게는 아무것도 보이지 않습니다. 화면, 알림, 이유 상태 배지는 그대로이며 결과는 DB에만 쌓입니다. 설계: [docs/superpowers/specs/2026-12-05-plan-3a-reason-judgment-shadow-design.md](docs/superpowers/specs/2026-12-05-plan-3a-reason-judgment-shadow-design.md)
+- 저장되는 것: `judgments`(이유 카드 × 공시별 판정: label, 검증된 인용문, confidence, rationale, 프롬프트 버전, 원본 출력), `news_items.body_text`(공시 본문, 앞 `doc_max_chars`자), 이유 카드의 `ai_summary`·`keywords`·`weaken_conditions`(카드 버전별로 지연 생성)
+- 파이프라인은 DART 단계 뒤에 이 LLM 단계를 돌립니다. 실패해도 시세 기록과 DART 수집은 이미 커밋된 상태로 남습니다
+- **`ANTHROPIC_API_KEY`**: GitHub Actions Secrets에 직접 추가합니다(채팅·이슈·커밋에 붙여 넣지 않음). 없으면 이유 구조화와 판정 단계만 건너뛰고 워크플로는 실패하지 않습니다. 이 단계가 켜지면 **사용자가 적은 산 이유 메모와 공시 본문이 Anthropic API로 전송됩니다**
+- 평가 절차 (자세한 형식은 [eval/README.md](eval/README.md)):
+  1. `api/.venv/bin/python eval/export_items.py`로 수집된 공시를 `eval/data/items.jsonl`로 내보냅니다(`DATABASE_URL`, `DART_API_KEY` 필요, DB는 읽기만 합니다). 이 파일은 실제 공시 본문이 든 로컬 작업 파일이라 **커밋하지 않습니다**(루트 `.gitignore`에 규칙이 있음)
+  2. Claude Code 세션이 `items.jsonl`을 읽고 `draft_label`/`draft_quote` 초안과 합성 이유 카드를 만들어 `eval/data/*.jsonl`에 씁니다(API 호출 없음)
+  3. 사용자가 직접 검수해 `human_label`을 채우고 `reviewed`를 `true`로 바꿉니다
+  4. `api/.venv/bin/python eval/run_eval.py --split dev --model <model-id>` (`ANTHROPIC_API_KEY` 필요)
+- 평가의 오염 주의 (설계 문서 §4.4): 초안 라벨러(Claude Code 세션 모델)와 판정기(Haiku 5.5)는 다르지만 같은 계열의 편향이 섞일 수 있습니다. 검수자가 초안에 끌려갈 수 있어 초안을 보기 전에 먼저 라벨을 매기고, 초안과 다르게 고친 비율을 함께 보고합니다. 평가 행은 프롬프트의 few-shot에 쓰지 않습니다. 프롬프트 수정은 dev만 보고 test는 3b 진입을 결정할 때 한 번만 엽니다. weaken 클래스는 일부러 많이 뽑고 이유 카드 일부는 합성이라, 수치는 실서비스 성능의 추정일 뿐입니다
+- 3b(알림, 배지)로 넘어가는 기준값은 test를 처음 열기 전에 설계 문서에 적습니다(제안: weaken precision 0.8 이상, 확정은 사용자 승인)
+
+**알려진 제약: LLM 판정 (계획 3a)**
+지금까지 가짜 LLM·DART 응답으로만 검증했습니다. 실제 키를 넣은 뒤 아래를 확인해야 하며, 확인 전에는 판정 결과를 믿지 마세요.
+- [ ] 실제 DART `document.xml`의 레이아웃, 인코딩, 길이, 응답 시간(본문 추출이 의미 있는 텍스트를 내는지)
+- [ ] Haiku 5.5에서 `output_config`의 effort와 json_schema format을 함께 쓰는 조합이 실제 API에서 동작하는지(한 번도 호출해 보지 않음)
+- [ ] 호출당 실제 비용(측정한 적 없음)
+- [ ] LLM 단계가 실패해 롤백되면 다음 실행에서 같은 호출을 다시 하므로, 계속 실패하는 날에는 실행마다 비용이 다시 듭니다
+- [ ] 실행 로그의 `judge_failed`는 이유 구조화 실패와 판정 실패를 합산한 값이라 둘을 구분할 수 없습니다
+
 **아직 없는 것 (후속 계획)**
-- 뉴스 수집(2c), 이유를 흔드는 소식 알림, LLM 판정과 인용 검증, 평가셋
+- 뉴스 수집(2c), 이유를 흔드는 소식 알림(3b), 판정 결과의 사용자 노출, 평가셋 라벨링 데이터(도구만 있음)
 - 푸시 알림, 데모 계정, 장중 실시간 알림
 - 증권사 API 연동, 미국 주식
 
@@ -126,6 +147,7 @@ cd web && npm run lint && npm run typecheck && npm test && npm run build
 | api | `SUPABASE_JWKS_URL` | 비대칭 키로 서명할 때(설정하면 이쪽이 우선) |
 | api | `CORS_ORIGINS` | 웹 주소, 쉼표로 여러 개 (예: `http://localhost:3000`) |
 | api | `DART_API_KEY` | DART OpenAPI 인증키(선택). 없으면 공시 수집·후보 조회를 건너뜀. 로컬은 `api/.env`, 배포는 Render 환경변수와 GitHub Secrets |
+| api | `ANTHROPIC_API_KEY` | Anthropic API 키(선택). 없으면 이유 구조화·판정 단계를 건너뜀. 배포는 GitHub Secrets, 평가 실행은 로컬 셸 |
 | web | `NEXT_PUBLIC_API_URL` | API 주소 (기본 `http://localhost:8000`) |
 | web | `NEXT_PUBLIC_SUPABASE_URL` | Supabase 프로젝트 URL |
 | web | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon 키 (공개 키) |

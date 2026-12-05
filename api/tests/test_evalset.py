@@ -1,11 +1,12 @@
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-from whypoint.judge.evalset import EvalRow, load_rows, usable
+from whypoint.judge.evalset import EvalRow, load_dir, load_rows, usable
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -91,6 +92,67 @@ def test_usable_filters(tmp_path):
     rows = load_rows(p)
     assert [r.id for r in usable(rows, "dev")] == ["ok"]
     assert [r.id for r in usable(rows, "test")] == ["other"]
+
+
+@pytest.mark.parametrize("bad", ["false", "true", "no", 1, 0])
+def test_reviewed_must_be_json_bool(tmp_path, bad):
+    p = tmp_path / "a.jsonl"
+    _write(p, [_obj("r1", reviewed=bad)])
+    with pytest.raises(ValueError, match=r"line 1: reviewed must be true/false"):
+        load_rows(p)
+
+
+def test_reviewed_missing_is_false(tmp_path):
+    o = _obj("r1")
+    del o["reviewed"]
+    p = tmp_path / "a.jsonl"
+    _write(p, [o])
+    assert load_rows(p)[0].reviewed is False
+
+
+def test_load_dir_duplicate_id_within_file(tmp_path):
+    _write(tmp_path / "a.jsonl", [_obj("x"), _obj("y"), _obj("x")])
+    with pytest.raises(ValueError) as e:
+        load_dir(tmp_path)
+    msg = str(e.value)
+    assert "'x'" in msg and "a.jsonl:1" in msg and "a.jsonl:3" in msg
+
+
+def test_load_dir_duplicate_id_across_files(tmp_path):
+    _write(tmp_path / "dev.jsonl", [_obj("x")])
+    _write(tmp_path / "test.jsonl", [_obj("x", split="test")])
+    with pytest.raises(ValueError) as e:
+        load_dir(tmp_path)
+    msg = str(e.value)
+    assert "'x'" in msg and "dev.jsonl:1" in msg and "test.jsonl:1" in msg
+
+
+def test_load_dir_skips_items_and_sorts(tmp_path):
+    _write(tmp_path / "b.jsonl", [_obj("b")])
+    _write(tmp_path / "a.jsonl", [_obj("a")])
+    _write(tmp_path / "items.jsonl", [_obj("a")])
+    assert [r.id for r in load_dir(tmp_path)] == ["a", "b"]
+
+
+def test_load_dir_error_names_file(tmp_path):
+    _write(tmp_path / "good.jsonl", [_obj("a")])
+    _write(tmp_path / "bad.jsonl", [_obj("b", human="zzz")])
+    with pytest.raises(ValueError, match=r"bad\.jsonl: line 1"):
+        load_dir(tmp_path)
+
+
+def test_run_eval_data_error_exits_2(tmp_path):
+    _write(tmp_path / "a.jsonl", [_obj("x"), _obj("x")])
+    cmd = [sys.executable, "eval/run_eval.py", "--split", "dev", "--model", "m"]
+    proc = subprocess.run(
+        [*cmd, "--data", str(tmp_path)],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        env={**os.environ, "ANTHROPIC_API_KEY": "dummy"},
+    )
+    assert proc.returncode == 2
+    assert "Traceback" not in proc.stderr and "duplicate" in proc.stderr
 
 
 def test_run_eval_help_exits_zero():

@@ -14,7 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "api"))
 
 from whypoint.judge.core import judge_text  # noqa: E402
-from whypoint.judge.evalset import load_rows, usable  # noqa: E402
+from whypoint.judge.evalset import load_dir, usable  # noqa: E402
 from whypoint.judge.llm import AnthropicLlm, LlmError  # noqa: E402
 from whypoint.judge.metrics import score  # noqa: E402
 
@@ -39,11 +39,11 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
 
-    rows = []
-    for path in sorted(args.data.glob("*.jsonl")):
-        if path.name == "items.jsonl":  # unlabeled export, not part of the eval set
-            continue
-        rows.extend(load_rows(path))
+    try:
+        rows = load_dir(args.data)
+    except ValueError as e:
+        print(f"eval data error: {e}", file=sys.stderr)
+        return 2
     rows = usable(rows, args.split)
     if not rows:
         print(f"no usable rows for split={args.split} under {args.data}", file=sys.stderr)

@@ -38,6 +38,9 @@ def _parse(obj: object, lineno: int) -> EvalRow:
         split = obj["split"]
         if split not in SPLITS:
             raise ValueError(f"line {lineno}: invalid split {split!r}")
+        reviewed = obj.get("reviewed", False)
+        if not isinstance(reviewed, bool):
+            raise ValueError(f"line {lineno}: reviewed must be true/false")
         r = obj["reason"]
         reason = ReasonInput(
             types=list(r["types"]),
@@ -56,14 +59,14 @@ def _parse(obj: object, lineno: int) -> EvalRow:
             draft_label=_label(obj.get("draft_label"), "draft_label", lineno),
             draft_quote=obj.get("draft_quote"),
             human_label=_label(obj.get("human_label"), "human_label", lineno),
-            reviewed=bool(obj.get("reviewed", False)),
+            reviewed=reviewed,
         )
     except (KeyError, TypeError, AttributeError) as e:
         raise ValueError(f"line {lineno}: malformed row ({type(e).__name__}: {e})") from None
 
 
-def load_rows(path: Path) -> list[EvalRow]:
-    rows: list[EvalRow] = []
+def _load_numbered(path: Path) -> list[tuple[int, EvalRow]]:
+    rows: list[tuple[int, EvalRow]] = []
     with Path(path).open(encoding="utf-8") as f:
         for lineno, line in enumerate(f, start=1):
             if not line.strip():
@@ -72,7 +75,32 @@ def load_rows(path: Path) -> list[EvalRow]:
                 obj = json.loads(line)
             except json.JSONDecodeError as e:
                 raise ValueError(f"line {lineno}: malformed JSON ({e.msg})") from None
-            rows.append(_parse(obj, lineno))
+            rows.append((lineno, _parse(obj, lineno)))
+    return rows
+
+
+def load_rows(path: Path) -> list[EvalRow]:
+    return [row for _, row in _load_numbered(path)]
+
+
+def load_dir(path: Path) -> list[EvalRow]:
+    """Load every *.jsonl under path (sorted, items.jsonl skipped). Errors name the file; an id
+    repeated within or across files (e.g. a dev/test split leak) is rejected."""
+    rows: list[EvalRow] = []
+    seen: dict[str, str] = {}
+    for file in sorted(Path(path).glob("*.jsonl")):
+        if file.name == "items.jsonl":  # unlabeled export, not part of the eval set
+            continue
+        try:
+            numbered = _load_numbered(file)
+        except ValueError as e:
+            raise ValueError(f"{file.name}: {e}") from None
+        for lineno, row in numbered:
+            where = f"{file.name}:{lineno}"
+            if row.id in seen:
+                raise ValueError(f"duplicate id {row.id!r} at {seen[row.id]} and {where}")
+            seen[row.id] = where
+            rows.append(row)
     return rows
 
 

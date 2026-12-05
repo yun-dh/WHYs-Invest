@@ -10,7 +10,7 @@
 {"id": "dev-001", "split": "dev", "reason": {"types": ["growth"], "memo": "HBM 수요가 실적을 끌어올릴 것", "source_title": null, "summary": "HBM 수요 기반 성장", "keywords": ["HBM", "수요"], "weaken_conditions": "HBM 고객사 이탈"}, "title": "단일판매ㆍ공급계약 해지", "body": "공시 본문 전체...", "draft_label": "weaken", "draft_quote": "공급계약을 해지", "human_label": null, "reviewed": false}
 ```
 
-`reason`의 필드는 `ReasonInput`과 같습니다(`types`, `memo`, `source_title`, `summary`, `keywords`(JSON 배열), `weaken_conditions`). 잘못된 라벨, split, JSON은 `ValueError: line N: ...`으로 줄 번호와 함께 실패합니다.
+`reason`의 필드는 `ReasonInput`과 같습니다(`types`, `memo`, `source_title`, `summary`, `keywords`(JSON 배열), `weaken_conditions`). 잘못된 라벨, split, JSON은 `파일명: line N: ...`으로 줄 번호와 함께 실패합니다. `reviewed`는 JSON `true`/`false`만 허용하고(`"false"`, `"no"`, `1` 같은 값은 오류, 생략하면 `false`), `id`는 파일 안과 파일 사이(dev/test 누수 포함)에서 중복되면 오류입니다. 데이터 오류는 트레이스백 없이 stderr 메시지와 종료 코드 2로 끝납니다(API 키 누락도 2).
 
 ## dev / test 분할
 

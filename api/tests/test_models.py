@@ -5,6 +5,7 @@ from sqlalchemy.exc import IntegrityError
 
 from whypoint.models import (
     Alert,
+    Judgment,
     NewsItem,
     Position,
     PriceSnapshot,
@@ -166,3 +167,60 @@ def test_news_items_with_different_hashes_are_stored(session):
     session.add_all([_news("dart:1"), _news("dart:2")])
     session.commit()
     assert session.query(NewsItem).count() == 2
+
+
+def _card_and_news(session, user_id):
+    _stock(session)
+    position = _position(user_id)
+    card = ReasonCard(version=1, types=["earnings"], keywords=[], status="keep")
+    position.reason_cards.append(card)
+    news = _news()
+    session.add_all([position, news])
+    session.flush()
+    return card, news
+
+
+def _judgment(card, news, prompt_version="v1"):
+    return Judgment(
+        reason_card_id=card.id,
+        news_item_id=news.id,
+        label="weaken",
+        quote="영업이익 감소",
+        confidence=0.82,
+        quote_verified=True,
+        model="claude-test",
+        prompt_version=prompt_version,
+        rationale="실적 근거가 약해짐",
+        raw_output='{"label": "weaken"}',
+    )
+
+
+def test_judgment_roundtrip(session, user_id):
+    card, news = _card_and_news(session, user_id)
+    session.add(_judgment(card, news))
+    session.commit()
+    session.expire_all()
+    row = session.query(Judgment).one()
+    assert row.id
+    assert row.reason_card_id == card.id
+    assert row.news_item_id == news.id
+    assert row.label == "weaken"
+    assert row.quote == "영업이익 감소"
+    assert row.confidence == 0.82
+    assert row.quote_verified is True
+    assert row.model == "claude-test"
+    assert row.prompt_version == "v1"
+    assert row.rationale == "실적 근거가 약해짐"
+    assert row.raw_output == '{"label": "weaken"}'
+    assert row.created_at is not None
+
+
+def test_judgment_unique_per_card_item_prompt(session, user_id):
+    card, news = _card_and_news(session, user_id)
+    session.add(_judgment(card, news, "v1"))
+    session.flush()
+    session.add(_judgment(card, news, "v2"))
+    session.flush()
+    session.add(_judgment(card, news, "v1"))
+    with pytest.raises(IntegrityError):
+        session.flush()

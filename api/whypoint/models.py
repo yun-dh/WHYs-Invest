@@ -187,3 +187,30 @@ class NewsItem(Base):
     body_text: Mapped[str | None] = mapped_column(String, nullable=True)
     content_hash: Mapped[str] = mapped_column(String, unique=True)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class Judgment(Base):
+    """Shadow-mode LLM verdict on whether a news item weakens a reason card."""
+
+    __tablename__ = "judgments"
+    __table_args__ = (
+        UniqueConstraint(
+            "reason_card_id",
+            "news_item_id",
+            "prompt_version",
+            name="uq_judgment_per_card_item_prompt",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    reason_card_id: Mapped[str] = mapped_column(ForeignKey("reason_cards.id"), index=True)
+    news_item_id: Mapped[str] = mapped_column(ForeignKey("news_items.id"), index=True)
+    label: Mapped[str] = mapped_column(String)  # 'support' | 'weaken' | 'unrelated'
+    quote: Mapped[str] = mapped_column(String)
+    confidence: Mapped[float] = mapped_column(Float)
+    quote_verified: Mapped[bool] = mapped_column(Boolean)
+    model: Mapped[str] = mapped_column(String)
+    prompt_version: Mapped[str] = mapped_column(String)
+    rationale: Mapped[str] = mapped_column(String)
+    raw_output: Mapped[str] = mapped_column(String)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

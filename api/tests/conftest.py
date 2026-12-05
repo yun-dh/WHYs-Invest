@@ -49,13 +49,26 @@ class FakePrices:
 class FakeDart:
     """Deterministic DartSource: {corp_code: [Disclosure, ...] | DartError}; records every call."""
 
-    def __init__(self, by_corp: dict[str, list[Disclosure] | DartError] | None = None):
+    def __init__(
+        self,
+        by_corp: dict[str, list[Disclosure] | DartError] | None = None,
+        documents: dict[str, str | DartError] | None = None,
+    ):
         self.by_corp = by_corp or {}
+        self.documents = documents or {}
         self.calls: list[tuple[str, date, date]] = []
+        self.document_calls: list[str] = []
 
     def disclosures(self, corp_code: str, start: date, end: date) -> list[Disclosure]:
         self.calls.append((corp_code, start, end))
         value = self.by_corp.get(corp_code, [])
+        if isinstance(value, DartError):
+            raise value
+        return value
+
+    def document_text(self, rcept_no: str) -> str:
+        self.document_calls.append(rcept_no)
+        value = self.documents.get(rcept_no, DartError("DART request failed"))
         if isinstance(value, DartError):
             raise value
         return value

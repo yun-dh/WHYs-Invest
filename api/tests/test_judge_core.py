@@ -15,6 +15,7 @@ from whypoint.judge.core import (
     load_prompt,
     wrap_untrusted,
 )
+from whypoint.judge.evalset import load_dir
 from whypoint.judge.llm import LlmError
 
 REASON = ReasonInput(types=["growth", "dividend"], memo="HBM 수요 기대", source_title="리포트")
@@ -190,18 +191,67 @@ def _prompt_texts():
     return [load_prompt("judge_v1"), load_prompt("enrich_v1")]
 
 
+_MIN_GUARD_LEN = 6  # shorter strings ("m", "a") would match prompt prose by accident
+
+
+def _eval_leaks(data_dir: Path, texts: list[str]) -> list[tuple[str, str]]:
+    """(row id, field) for every human-label-free text field of an eval row that appears
+    verbatim in any prompt text. Uses the real EvalRow loader, so field names cannot drift."""
+    leaks = []
+    for row in load_dir(data_dir):
+        fields = {
+            "title": row.title,
+            "draft_quote": row.draft_quote,
+            "body": row.body,
+            "reason.memo": row.reason.memo,
+            "reason.source_title": row.reason.source_title,
+            "reason.summary": row.reason.summary,
+            "reason.weaken_conditions": row.reason.weaken_conditions,
+        }
+        for name, val in fields.items():
+            if isinstance(val, str) and len(val.strip()) >= _MIN_GUARD_LEN:
+                if any(val.strip() in t for t in texts):
+                    leaks.append((row.id, name))
+    return leaks
+
+
 def test_prompts_contain_no_eval_text():
     root = Path(__file__).resolve().parents[2]
-    texts = _prompt_texts()
-    for f in (root / "eval" / "data").glob("*.jsonl"):
-        for line in f.read_text(encoding="utf-8").splitlines():
-            if not line.strip():
-                continue
-            row = json.loads(line)
-            for key in ("title", "quote"):
-                val = row.get(key)
-                if isinstance(val, str) and val.strip():
-                    assert all(val not in t for t in texts), (f.name, key)
+    assert _eval_leaks(root / "eval" / "data", _prompt_texts()) == []
+
+
+def _synthetic_eval_dir(tmp_path):
+    row = {
+        "id": "syn-1",
+        "split": "dev",
+        "reason": {"types": ["growth"], "memo": "합성 메모 문장입니다", "source_title": None},
+        "title": "합성 공시 제목입니다",
+        "body": "합성 본문 문장이 여기에 있습니다",
+        "draft_label": "weaken",
+        "draft_quote": "합성 인용문이 이것입니다",
+        "human_label": None,
+        "reviewed": False,
+    }
+    (tmp_path / "set.jsonl").write_text(json.dumps(row, ensure_ascii=False) + "\n", "utf-8")
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    "leaked, field",
+    [
+        ("합성 인용문이 이것입니다", "draft_quote"),
+        ("합성 공시 제목입니다", "title"),
+        ("합성 메모 문장입니다", "reason.memo"),
+    ],
+)
+def test_eval_guard_detects_a_leaked_field(tmp_path, leaked, field):
+    data = _synthetic_eval_dir(tmp_path)
+    prompts = tmp_path / "prompts"
+    prompts.mkdir()
+    (prompts / "bad.md").write_text(f"규칙 설명.\n예시: {leaked}\n", "utf-8")
+    texts = [p.read_text("utf-8") for p in prompts.glob("*.md")]
+    assert _eval_leaks(data, texts) == [("syn-1", field)]
+    assert _eval_leaks(data, _prompt_texts()) == []  # real prompts stay clean
 
 
 def test_prompts_have_no_advice_wording():

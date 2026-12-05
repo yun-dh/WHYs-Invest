@@ -85,8 +85,60 @@ def test_api_error_raises_llm_error_without_key():
     assert info.value.__cause__ is None
 
 
-def test_settings_defaults():
+def test_settings_defaults(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     s = Settings(_env_file=None)
     assert s.judge_model == "claude-haiku-5-5"
     assert s.doc_max_chars == 8000
     assert s.anthropic_api_key is None
+
+
+def _status_error(code):
+    request = httpx.Request("POST", "https://x")
+    response = httpx.Response(code, request=request, text="body with sk-ant-secret-123")
+    cls = anthropic.AuthenticationError if code == 401 else anthropic.InternalServerError
+    return cls("boom sk-ant-secret-123", response=response, body=None)
+
+
+def test_error_message_has_type_and_status_but_no_key_or_body():
+    with pytest.raises(LlmError) as info:
+        _call(StubClient(error=_status_error(401)))
+    msg = str(info.value)
+    assert "AuthenticationError" in msg and "401" in msg
+    assert info.value.status_code == 401
+    assert KEY not in msg and "body" not in msg
+
+    conn = anthropic.APIConnectionError(request=httpx.Request("POST", "https://x"))
+    with pytest.raises(LlmError) as info:
+        _call(StubClient(error=conn))
+    assert "APIConnectionError" in str(info.value) and info.value.status_code is None
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        None,
+        SimpleNamespace(stop_reason="end_turn", content=None, usage=None),
+        _resp(text=123),
+        _resp(content=[SimpleNamespace(type="text", text=None)]),
+        SimpleNamespace(
+            stop_reason="end_turn",
+            content=[SimpleNamespace(type="text", text='{"a": 1}')],
+        ),  # no usage
+        _resp(content=[object()]),
+    ],
+)
+def test_malformed_response_shapes_become_llm_error(response):
+    with pytest.raises(LlmError) as info:
+        _call(StubClient(response))
+    assert KEY not in str(info.value)
+
+
+def test_unexpected_sdk_exception_becomes_llm_error():
+    with pytest.raises(LlmError) as info:
+        _call(StubClient(error=RuntimeError("sk-ant-secret-123")))
+    assert "RuntimeError" in str(info.value) and KEY not in str(info.value)
+
+
+def test_client_uses_single_retry():
+    assert AnthropicLlm(KEY)._client.max_retries == 1

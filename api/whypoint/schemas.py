@@ -65,9 +65,6 @@ class ReasonOut(_Out):
     version: int
     types: list[str]
     memo: str | None
-    ai_summary: str | None
-    keywords: list[str]
-    weaken_conditions: str | None
     source_title: str | None
     status: str
     created_at: datetime

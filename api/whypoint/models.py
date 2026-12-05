@@ -216,5 +216,5 @@ class Judgment(Base):
     model: Mapped[str] = mapped_column(String)
     prompt_version: Mapped[str] = mapped_column(String)
     rationale: Mapped[str] = mapped_column(String)
-    raw_output: Mapped[str] = mapped_column(String)
+    raw_output: Mapped[str] = mapped_column(String)  # re-serialized parsed dict, not raw model text
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

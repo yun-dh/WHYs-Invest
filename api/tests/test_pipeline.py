@@ -1,6 +1,8 @@
 import logging
 from datetime import date, timedelta
+from types import SimpleNamespace
 
+import anthropic
 import httpx
 import pytest
 from sqlalchemy import create_engine
@@ -8,6 +10,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from tests.conftest import FakeDart, FakeLlm
+from whypoint.judge.llm import AnthropicLlm, LlmError
 from whypoint.models import (
     Alert,
     Base,
@@ -365,7 +368,7 @@ def test_llm_failure_keeps_earlier_work(session, engine, caplog):
     fake = FakeBars({"005930": [bar(BEFORE, 100), bar(Y, 95)]})
     result = run_pipeline(session, "morning", fake, TODAY, judge_dart(), llm=llm)
     assert (result.enriched, result.judged, result.judge_candidates) == (0, 0, 0)
-    assert (result.judge_body_missing, result.judge_failed) == (0, 0)
+    assert (result.judge_body_missing, result.judge_failed, result.enrich_failed) == (0, 0, 0)
     assert "SECRET" not in caplog.text
     assert "llm step aborted: RuntimeError" in caplog.text
     with Session(engine) as fresh:
@@ -373,6 +376,74 @@ def test_llm_failure_keeps_earlier_work(session, engine, caplog):
         assert fresh.query(NewsItem).count() == 1
         assert fresh.query(Judgment).count() == 0
         assert fresh.query(Alert).count() == 1  # the DART step's disclosure alert
+
+
+FAKE_KEY = "sk-ant-FAKEKEY-9999"
+
+
+def test_enrich_and_judge_failures_are_counted_separately(session, caplog):
+    holder_with_reason(session)
+    caplog.set_level(logging.INFO)
+
+    def create(**kw):
+        request = httpx.Request("POST", "https://api.anthropic.com")
+        response = httpx.Response(500, request=request, text=f"echo {FAKE_KEY}")
+        raise anthropic.InternalServerError(f"boom {FAKE_KEY}", response=response, body=None)
+
+    client = SimpleNamespace(messages=SimpleNamespace(create=create))
+    llm = AnthropicLlm(FAKE_KEY, client=client)  # real error mapping, fake SDK client
+    result = run_pipeline(session, "morning", FakeBars({}), TODAY, judge_dart(), llm=llm)
+    assert (result.enrich_failed, result.judge_failed, result.llm_stopped) == (1, 0, None)
+    assert "InternalServerError" in caplog.text and "status=500" in caplog.text
+    assert FAKE_KEY not in caplog.text
+
+
+def test_partial_success_is_committed_when_breaker_trips(session, engine, caplog):
+    p = holder_with_reason(session)
+    caplog.set_level(logging.INFO)
+    docs = {str(i): BODY for i in range(1, 6)}
+    dart = FakeDart({CORP: [disc(str(i), IMPORTANT) for i in range(1, 6)]}, documents=docs)
+    err = LlmError("LLM request failed: APIConnectionError")
+    llm = FakeLlm([ENRICH, VERDICT, err, err, err, err, err])
+    result = run_pipeline(session, "morning", FakeBars({}), TODAY, dart, llm=llm)
+    assert (result.enriched, result.judged, result.judge_failed) == (1, 1, 3)
+    assert result.enrich_failed == 0
+    assert result.llm_stopped == "consecutive_failures"
+    assert len(llm.calls) == 5  # enrich, 1 ok judge, 3 failing judges, then stop
+    assert FAKE_KEY not in caplog.text
+    with Session(engine) as fresh:
+        assert fresh.query(Judgment).count() == 1
+        assert fresh.get(ReasonCard, p.reason_cards[0].id).ai_summary == "요약"
+
+
+def test_auth_error_stops_run_and_reports_reason(session):
+    holder_with_reason(session)
+    err = LlmError("LLM request failed: AuthenticationError status=401", status_code=401)
+    llm = FakeLlm(lambda c: err)
+    result = run_pipeline(session, "morning", FakeBars({}), TODAY, judge_dart(), llm=llm)
+    assert result.llm_stopped == "auth" and len(llm.calls) == 1
+
+
+def test_call_cap_and_deadline_are_injectable(session):
+    holder_with_reason(session)
+    llm = llm_responses()
+    result = run_pipeline(
+        session, "morning", FakeBars({}), TODAY, judge_dart(), llm=llm, llm_max_calls=1
+    )
+    assert result.llm_stopped == "call_cap" and len(llm.calls) == 1 and result.enriched == 1
+
+    llm2 = FakeLlm(lambda c: ENRICH)
+    result = run_pipeline(
+        session,
+        "morning",
+        FakeBars({}),
+        TODAY,
+        judge_dart(),
+        llm=llm2,
+        llm_deadline_s=0.0,
+        clock=lambda: 5.0,
+    )
+    assert result.llm_stopped == "deadline" and llm2.calls == []
 
 
 def test_rerun_does_not_duplicate_judgments(session, caplog):
@@ -417,8 +488,21 @@ def test_main_wires_llm_only_with_key(engine, monkeypatch, caplog):
     assert run_module.main(["evening"]) == 0
     assert seen["llm"] is None
     assert "llm: no key, skipped" in caplog.text
+    assert "enrich_failed=0" in caplog.text and "llm_stopped=None" in caplog.text
+    assert "judge_failed=0" in caplog.text
 
     settings.anthropic_api_key = "sk-ant-x"
     assert run_module.main(["evening"]) == 0
     assert seen["llm"] is not None
     assert seen["kwargs"] == {"judge_model": "m", "doc_max_chars": 123}
+
+
+def test_configure_logging_mutes_all_http_loggers():
+    names = ("httpx", "httpx2", "httpcore", "anthropic")
+    saved = {n: logging.getLogger(n).level for n in names}
+    try:
+        _configure_logging()
+        assert all(logging.getLogger(n).level == logging.WARNING for n in names)
+    finally:
+        for n, level in saved.items():
+            logging.getLogger(n).setLevel(level)

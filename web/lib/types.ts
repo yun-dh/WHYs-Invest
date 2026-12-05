@@ -28,9 +28,6 @@ export type SellPayload = { traded_at: string; price: number; qty: number; sell_
 
 export type ReasonOut = ReasonPayload & {
   version: number;
-  ai_summary: string | null;
-  keywords: string[];
-  weaken_conditions: string | null;
   status: "keep" | "review";
   created_at: string;
 };

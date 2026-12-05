@@ -8,7 +8,16 @@ import anthropic
 
 
 class LlmError(Exception):
-    """Any LLM failure. Messages are key-free by construction."""
+    """Any LLM failure. Messages carry the exception type name and HTTP status only, never a key,
+    request or response body. `status_code` is set for HTTP errors from the API."""
+
+    def __init__(self, message: str, *, status_code: int | None = None):
+        super().__init__(message)
+        self.status_code = status_code
+
+    @property
+    def is_auth(self) -> bool:
+        return self.status_code in (401, 403)
 
 
 @dataclass(frozen=True)
@@ -27,7 +36,7 @@ class LlmClient(Protocol):
 class AnthropicLlm:
     def __init__(self, api_key: str, *, client: Any | None = None, timeout: float = 30.0):
         self._client = client or anthropic.Anthropic(
-            api_key=api_key, timeout=timeout, max_retries=2
+            api_key=api_key, timeout=timeout, max_retries=1
         )
 
     def complete_json(
@@ -60,5 +69,12 @@ class AnthropicLlm:
             )
         except LlmError:
             raise
-        except (anthropic.APIError, ValueError):
-            raise LlmError("LLM request failed") from None
+        except anthropic.APIStatusError as e:
+            raise LlmError(
+                f"LLM request failed: {type(e).__name__} status={e.status_code}",
+                status_code=e.status_code,
+            ) from None
+        except Exception as e:
+            # APIError (connection/timeout) and anything malformed in the response handling
+            # (AttributeError, TypeError from json.loads, bad shapes): type name only.
+            raise LlmError(f"LLM request or response failed: {type(e).__name__}") from None

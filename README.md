@@ -18,7 +18,7 @@
 | Render 서버에서 시세 조회 | 보유 카드의 현재가를 증권 사이트 종가와 직접 대조 |
 | 종목 마스터 2,771개 적재 | 적재 스크립트 출력 |
 
-아직 배포 환경에서 확인하지 않은 것: 이유·팔 조건 수정, 매도 기록, 복기 화면, 마지막 거래 취소(자동 테스트는 있음: API 377개, 웹 88개). Render 무료 플랜은 15분간 요청이 없으면 잠들어 첫 요청이 50초가량 느릴 수 있습니다.
+아직 배포 환경에서 확인하지 않은 것: 이유·팔 조건 수정, 매도 기록, 복기 화면, 마지막 거래 취소(자동 테스트는 있음: API 404개, 웹 88개). Render 무료 플랜은 15분간 요청이 없으면 잠들어 첫 요청이 50초가량 느릴 수 있습니다.
 
 ## 지금 되는 것 / 아직 안 되는 것
 
@@ -48,9 +48,12 @@
 - 사용자에게는 아무것도 보이지 않습니다. 화면, 알림, 이유 상태 배지는 그대로이며 결과는 DB에만 쌓입니다. 설계: [docs/superpowers/specs/2026-12-05-plan-3a-reason-judgment-shadow-design.md](docs/superpowers/specs/2026-12-05-plan-3a-reason-judgment-shadow-design.md)
 - 저장되는 것: `judgments`(이유 카드 × 공시별 판정: label, 검증된 인용문, confidence, rationale, 프롬프트 버전, 원본 출력), `news_items.body_text`(공시 본문, 앞 `doc_max_chars`자), 이유 카드의 `ai_summary`·`keywords`·`weaken_conditions`(카드 버전별로 지연 생성)
 - 파이프라인은 DART 단계 뒤에 이 LLM 단계를 돌립니다. 실패해도 시세 기록과 DART 수집은 이미 커밋된 상태로 남습니다
+- 배포 순서: main에 머지 → Render 배포가 마이그레이션 0004를 적용 → 그 다음에 `ANTHROPIC_API_KEY` GitHub 시크릿 추가
+- LLM 단계의 상한: 연속 3회 실패 시 중단, 인증 오류(401/403)는 즉시 중단, 실행당 호출 200회와 시작 후 8분이 넘으면 새 호출을 하지 않습니다. 중단돼도 그때까지 성공한 결과는 커밋됩니다. 중단 사유는 로그의 `llm_stopped`에 남습니다(`auth`, `consecutive_failures`, `call_cap`, `deadline`)
+- 이유 카드의 `ai_summary`·`keywords`·`weaken_conditions`는 API 응답에 내보내지 않습니다(shadow mode). `judgments.raw_output`은 모델이 낸 원문이 아니라 파싱한 dict를 다시 직렬화한 JSON입니다
 - **`ANTHROPIC_API_KEY`**: GitHub Actions Secrets에 직접 추가합니다(채팅·이슈·커밋에 붙여 넣지 않음). 없으면 이유 구조화와 판정 단계만 건너뛰고 워크플로는 실패하지 않습니다. 이 단계가 켜지면 **사용자가 적은 산 이유 메모와 공시 본문이 Anthropic API로 전송됩니다**
 - 평가 절차 (자세한 형식은 [eval/README.md](eval/README.md)):
-  1. `api/.venv/bin/python eval/export_items.py`로 수집된 공시를 `eval/data/items.jsonl`로 내보냅니다(`DATABASE_URL`, `DART_API_KEY` 필요, DB는 읽기만 합니다). 이 파일은 실제 공시 본문이 든 로컬 작업 파일이라 **커밋하지 않습니다**(루트 `.gitignore`에 규칙이 있음)
+  1. `api/.venv/bin/python eval/export_items.py`로 수집된 공시를 `eval/data/items.jsonl`로 내보냅니다(`DATABASE_URL`, `DART_API_KEY`를 셸에서 export해야 합니다. `.env`는 현재 디렉터리 것만 읽히므로 저장소 루트에서 실행하면 `api/.env`는 적용되지 않고, `api/`에서 실행할 때만 적용됩니다. DB는 읽기만 합니다). 이 파일은 실제 공시 본문이 든 로컬 작업 파일이라 **커밋하지 않습니다**(루트 `.gitignore`에 규칙이 있음)
   2. Claude Code 세션이 `items.jsonl`을 읽고 `draft_label`/`draft_quote` 초안과 합성 이유 카드를 만들어 `eval/data/*.jsonl`에 씁니다(API 호출 없음)
   3. 사용자가 직접 검수해 `human_label`을 채우고 `reviewed`를 `true`로 바꿉니다
   4. `api/.venv/bin/python eval/run_eval.py --split dev --model <model-id>` (`ANTHROPIC_API_KEY` 필요)
@@ -63,7 +66,7 @@
 - [ ] Haiku 5.5에서 `output_config`의 effort와 json_schema format을 함께 쓰는 조합이 실제 API에서 동작하는지(한 번도 호출해 보지 않음)
 - [ ] 호출당 실제 비용(측정한 적 없음)
 - [ ] LLM 단계가 실패해 롤백되면 다음 실행에서 같은 호출을 다시 하므로, 계속 실패하는 날에는 실행마다 비용이 다시 듭니다
-- [ ] 실행 로그의 `judge_failed`는 이유 구조화 실패와 판정 실패를 합산한 값이라 둘을 구분할 수 없습니다
+- 실행 로그는 이유 구조화 실패(`enrich_failed`)와 판정 실패(`judge_failed`)를 따로 셉니다. 첫 실패는 예외 종류와 HTTP 상태만 로그에 남기며(키·본문은 남기지 않음), 실제 키로 어떤 오류가 나는지는 아직 확인하지 못했습니다
 
 **아직 없는 것 (후속 계획)**
 - 뉴스 수집(2c), 이유를 흔드는 소식 알림(3b), 판정 결과의 사용자 노출, 평가셋 라벨링 데이터(도구만 있음)

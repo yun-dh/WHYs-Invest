@@ -22,6 +22,24 @@ def buy(client, payload=BUY):
     return response.json()
 
 
+def test_shadow_enrichment_is_not_exposed_by_the_api(client, auth_as, user_id, session):
+    from tests.conftest import FakeLlm
+    from whypoint.judge.service import enrich_pending
+
+    auth_as(user_id)
+    pid = buy(client, FULL_BUY)["id"]
+    llm = FakeLlm([{"summary": "LLM요약", "keywords": ["k"], "weaken_conditions": "LLM조건"}])
+    assert enrich_pending(session, llm, "m").enriched == 1
+    session.commit()
+
+    response = client.get(f"/positions/{pid}")
+    assert response.status_code == 200
+    reason = response.json()["reason"]
+    for field in ("ai_summary", "keywords", "weaken_conditions"):
+        assert field not in reason
+    assert "LLM요약" not in response.text and "LLM조건" not in response.text
+
+
 def test_buy_with_reason_and_rule_in_one_shot(client, auth_as, user_id):
     auth_as(user_id)
     body = buy(client, FULL_BUY)

@@ -5,7 +5,9 @@ Usage: python -m whypoint.pipeline.run <morning|evening>
 
 import logging
 import sys
+import time
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -20,7 +22,13 @@ from whypoint.disclosures.rules import important_label
 from whypoint.holdings.calc import avg_cost
 from whypoint.holdings.service import trade_rows
 from whypoint.judge.llm import AnthropicLlm, LlmClient
-from whypoint.judge.service import enrich_pending, judge_pending
+from whypoint.judge.service import (
+    LLM_DEADLINE_S,
+    MAX_LLM_CALLS,
+    LlmBudget,
+    enrich_pending,
+    judge_pending,
+)
 from whypoint.models import Alert, NewsItem, Position, PriceSnapshot, Stock
 from whypoint.sources.dart import DartClient, DartError, DartSource
 from whypoint.sources.prices import Bar, BarSource, MarketBars
@@ -48,7 +56,9 @@ class RunResult:
     judged: int = 0
     judge_candidates: int = 0
     judge_body_missing: int = 0
-    judge_failed: int = 0
+    enrich_failed: int = 0
+    judge_failed: int = 0  # judging only; reason-structuring failures are enrich_failed
+    llm_stopped: str | None = None  # why the LLM step stopped early (see LlmBudget), else None
     llm_skipped: bool = False
 
 
@@ -172,6 +182,9 @@ def run_pipeline(
     llm: LlmClient | None = None,
     judge_model: str = "claude-haiku-5-5",
     doc_max_chars: int = 8000,
+    llm_max_calls: int = MAX_LLM_CALLS,
+    llm_deadline_s: float = LLM_DEADLINE_S,
+    clock: Callable[[], float] = time.monotonic,
 ) -> RunResult:
     """Both modes snapshot each held stock's latest bar; morning also judges the last
     CATCH_UP_DAYS bars before `today` (today's bar may still be moving, so it is never judged)."""
@@ -234,14 +247,28 @@ def run_pipeline(
         result.llm_skipped = True
         return result
     try:
-        enriched = enrich_pending(session, llm, judge_model)
-        judged = judge_pending(session, llm, judge_model, dart, today, DART_DAYS, doc_max_chars)
+        budget = LlmBudget(max_calls=llm_max_calls, deadline_s=llm_deadline_s, clock=clock)
+        enriched = enrich_pending(session, llm, judge_model, budget)
+        judged = judge_pending(
+            session, llm, judge_model, dart, today, DART_DAYS, doc_max_chars, budget
+        )
+        # One commit for the whole step, including after an early stop: what succeeded is kept.
         session.commit()
         result.enriched = enriched.enriched
         result.judged = judged.judged
         result.judge_candidates = judged.candidates
         result.judge_body_missing = judged.body_missing
-        result.judge_failed = enriched.failed + judged.failed
+        result.enrich_failed = enriched.failed
+        result.judge_failed = judged.failed
+        result.llm_stopped = budget.stop_reason
+        if budget.stop_reason:
+            logger.warning(
+                "llm step stopped early: %s (calls=%d failures=%d first_error=%s)",
+                budget.stop_reason,
+                budget.calls,
+                budget.failures,
+                budget.first_error,
+            )
     except Exception as e:
         # Type name only: an unmapped SDK error's message could carry key material.
         session.rollback()
@@ -252,7 +279,7 @@ def run_pipeline(
 def _configure_logging() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     # httpx logs every request URL at INFO, and the DART URL carries the API key.
-    for name in ("httpx", "httpcore", "anthropic"):
+    for name in ("httpx", "httpx2", "httpcore", "anthropic"):
         logging.getLogger(name).setLevel(logging.WARNING)
 
 
@@ -287,8 +314,8 @@ def main(argv: list[str] | None = None) -> int:
     logger.info(
         "mode=%s today=%s snapshots=%d alerts=%d failed_codes=%s "
         "disclosures=%d disclosure_alerts=%d dart_skipped=%s dart_failed=%s "
-        "enriched=%d judged=%d judge_candidates=%d judge_body_missing=%d judge_failed=%d "
-        "llm_skipped=%s",
+        "enriched=%d enrich_failed=%d judged=%d judge_candidates=%d judge_body_missing=%d "
+        "judge_failed=%d llm_stopped=%s llm_skipped=%s",
         args[0],
         today,
         result.snapshots,
@@ -299,10 +326,12 @@ def main(argv: list[str] | None = None) -> int:
         result.dart_skipped,
         result.dart_failed,
         result.enriched,
+        result.enrich_failed,
         result.judged,
         result.judge_candidates,
         result.judge_body_missing,
         result.judge_failed,
+        result.llm_stopped,
         result.llm_skipped,
     )
     return 0

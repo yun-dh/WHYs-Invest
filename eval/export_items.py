@@ -1,7 +1,8 @@
 """Export collected disclosures to eval/data/items.jsonl (unlabeled candidates).
 
 Usage (repo root, api venv):  api/.venv/bin/python eval/export_items.py [--out PATH] [--limit N]
-Needs DATABASE_URL and DART_API_KEY in the environment (or api/.env). Read-only on the database.
+Needs DATABASE_URL and DART_API_KEY exported in the shell (a .env file is only read from the
+current directory, so `api/.env` works only if you run from api/). Read-only on the database.
 Keys are never printed. items.jsonl is local scratch: do not commit it.
 """
 
@@ -29,10 +30,10 @@ def main(argv: list[str] | None = None) -> int:
 
     settings = get_settings()
     if not settings.dart_api_key:
-        print("DART_API_KEY is not set; export it (or set it in api/.env) and retry.")
+        print("DART_API_KEY is not set; export it in the shell (or run from api/ with a .env).")
         return 1
     if settings.database_url == Settings.model_fields["database_url"].default:
-        print("DATABASE_URL is not set; export it (or set it in api/.env) and retry.")
+        print("DATABASE_URL is not set; export it in the shell (or run from api/ with a .env).")
         return 1
     dart = DartClient(settings.dart_api_key, timeout=30.0)
     factory = sessionmaker(make_engine(settings.database_url))

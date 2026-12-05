@@ -166,6 +166,7 @@ def judge_text(llm: LlmClient, model: str, reason: ReasonInput, title: str, body
         confidence=float(conf),
         rationale=rationale,
         quote_verified=quote_verified(quote, body),
+        # Parsed dict re-serialized, not the raw model text (the client returns only the dict).
         raw_output=json.dumps(d, ensure_ascii=False),
         input_tokens=result.input_tokens,
         output_tokens=result.output_tokens,

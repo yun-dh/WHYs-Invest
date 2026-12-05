@@ -1,11 +1,13 @@
+import logging
 from datetime import date, timedelta
 
+import pytest
 from sqlalchemy.orm import Session
 
 from tests.conftest import FakeDart, FakeLlm
 from whypoint.judge.core import JUDGE_PROMPT_VERSION
 from whypoint.judge.llm import LlmError
-from whypoint.judge.service import enrich_pending, judge_pending
+from whypoint.judge.service import LlmBudget, enrich_pending, judge_pending
 from whypoint.models import Alert, Judgment, NewsItem, Position, ReasonCard, Stock
 from whypoint.sources.dart import DartError
 
@@ -47,8 +49,8 @@ def add_item(session, rcept="1", code="005930", d=date(2026, 12, 3), body=None):
     return item
 
 
-def run_judge(session, llm, dart, days=7, max_chars=8000):
-    return judge_pending(session, llm, "m", dart, TODAY, days, max_chars)
+def run_judge(session, llm, dart, days=7, max_chars=8000, budget=None):
+    return judge_pending(session, llm, "m", dart, TODAY, days, max_chars, budget)
 
 
 # ---- enrich ----
@@ -213,3 +215,94 @@ def test_services_do_not_touch_alerts(session: Session):
     add_item(session, body=BODY)
     run_judge(session, FakeLlm([verdict("weaken", "유상증자를 결정", 0.9)]), FakeDart())
     assert session.query(Alert).count() == 0
+
+
+# ---- budget: circuit breaker, auth stop, call cap, deadline ----
+
+
+def many_positions(session, n):
+    for i in range(n):
+        make_position(session, f"{i:06d}")
+
+
+def test_breaker_trips_after_three_consecutive_failures(session: Session):
+    many_positions(session, 6)
+    llm = FakeLlm(lambda c: LlmError("boom"))
+    budget = LlmBudget()
+    result = enrich_pending(session, llm, "m", budget)
+    assert len(llm.calls) == 3 and result.failed == 3
+    assert budget.stop_reason == "consecutive_failures"
+
+
+def test_success_resets_failure_streak(session: Session):
+    many_positions(session, 5)
+    llm = FakeLlm([LlmError("x"), LlmError("x"), ENRICH, LlmError("x"), LlmError("x")])
+    budget = LlmBudget()
+    result = enrich_pending(session, llm, "m", budget)
+    assert len(llm.calls) == 5 and (result.enriched, result.failed) == (1, 4)
+    assert budget.stop_reason is None
+
+
+def test_breaker_counts_across_enrich_and_judge(session: Session):
+    make_position(session, "000001")
+    make_position(session, "000002", summary="s")
+    add_item(session, "1", code="000002", body=BODY)
+    add_item(session, "2", code="000002", body=BODY)
+    llm = FakeLlm(lambda c: LlmError("boom"))
+    budget = LlmBudget()
+    enrich_pending(session, llm, "m", budget)  # 1 failure
+    result = run_judge(session, llm, FakeDart(), budget=budget)  # 2 more -> trip
+    assert len(llm.calls) == 3 and result.failed == 2
+    assert budget.stop_reason == "consecutive_failures"
+    after = run_judge(session, llm, FakeDart(), budget=budget)
+    assert len(llm.calls) == 3 and after.failed == 0  # stopped: no further calls
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_auth_error_stops_immediately(session: Session, status):
+    many_positions(session, 4)
+    llm = FakeLlm(lambda c: LlmError("auth", status_code=status))
+    budget = LlmBudget()
+    enrich_pending(session, llm, "m", budget)
+    assert len(llm.calls) == 1 and budget.stop_reason == "auth"
+
+
+def test_non_auth_status_error_does_not_stop_immediately(session: Session):
+    many_positions(session, 2)
+    llm = FakeLlm(lambda c: LlmError("5xx", status_code=500))
+    budget = LlmBudget()
+    enrich_pending(session, llm, "m", budget)
+    assert len(llm.calls) == 2 and budget.stop_reason is None
+
+
+def test_call_cap_stops_the_step(session: Session):
+    many_positions(session, 5)
+    llm = FakeLlm(lambda c: ENRICH)
+    budget = LlmBudget(max_calls=2)
+    result = enrich_pending(session, llm, "m", budget)
+    assert len(llm.calls) == 2 and result.enriched == 2
+    assert budget.stop_reason == "call_cap"
+
+
+def test_deadline_stops_new_calls(session: Session):
+    many_positions(session, 5)
+    now = [0.0]
+
+    def respond(call):
+        now[0] += 400.0  # each call "takes" 400s
+        return ENRICH
+
+    llm = FakeLlm(respond)
+    budget = LlmBudget(deadline_s=500.0, clock=lambda: now[0])
+    result = enrich_pending(session, llm, "m", budget)
+    assert len(llm.calls) == 2 and result.enriched == 2  # t=0 ok, t=400 ok, t=800 stop
+    assert budget.stop_reason == "deadline"
+
+
+def test_first_failure_logged_with_type_and_status(session: Session, caplog):
+    many_positions(session, 3)
+    caplog.set_level(logging.WARNING)
+    err = LlmError("LLM request failed: APIStatusError status=529", status_code=529)
+    enrich_pending(session, FakeLlm(lambda c: err), "m", LlmBudget())
+    lines = [r.getMessage() for r in caplog.records if "llm call failed" in r.getMessage()]
+    assert len(lines) == 1 and "status=529" in lines[0]

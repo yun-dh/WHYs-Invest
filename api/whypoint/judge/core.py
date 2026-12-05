@@ -14,6 +14,7 @@ ENRICH_PROMPT_VERSION = "enrich_v1"
 _PROMPT_DIR = Path(__file__).parent / "prompts"
 _LABELS = ["support", "weaken", "unrelated"]
 _MAX_KEYWORDS = 8
+_BLOCK_TAG = re.compile(r"<\s*/?\s*(?:reason|memo|disclosure_title|disclosure)\b[^>]*>", re.I)
 
 JUDGE_SCHEMA = {
     "type": "object",
@@ -73,11 +74,11 @@ def load_prompt(name: str) -> str:
 
 
 def wrap_untrusted(tag: str, text: str) -> str:
-    """Wrap text in <tag>…</tag>; remove any (case-insensitive) open/close tag from the text,
-    repeating until stable so split forgeries like '</mem</memo>o>' cannot reassemble."""
-    pattern = re.compile(rf"</?{re.escape(tag)}>", re.IGNORECASE)
+    """Wrap text in <tag>…</tag>; remove every block tag (all four, whitespace/attribute tolerant,
+    case-insensitive) from the text, repeating until stable so split forgeries like
+    '</mem</memo>o>' cannot reassemble. Not HTML-escaped: quotes must match the raw body."""
     while True:
-        cleaned = pattern.sub("", text)
+        cleaned = _BLOCK_TAG.sub("", text)
         if cleaned == text:
             break
         text = cleaned

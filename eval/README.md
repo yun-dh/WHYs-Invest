@@ -1,0 +1,40 @@
+# 이유 판정 평가셋 (eval)
+
+공시가 사용자가 적어 둔 "산 이유"를 약화시키는지 판정하는 LLM judge를 오프라인으로 평가하는 도구입니다. 라이브러리 코드는 `api/whypoint/judge/evalset.py`(형식·로딩)와 `metrics.py`(점수)에 있고, `run_eval.py`는 얇은 실행 스크립트입니다.
+
+## 파일 형식
+
+`eval/data/*.jsonl`, 한 줄에 JSON 객체 하나. `items.jsonl`은 라벨 없는 내보내기용이라 러너가 건너뜁니다. 라벨은 `support` / `weaken` / `unrelated` 셋뿐입니다.
+
+```json
+{"id": "dev-001", "split": "dev", "reason": {"types": ["growth"], "memo": "HBM 수요가 실적을 끌어올릴 것", "source_title": null, "summary": "HBM 수요 기반 성장", "keywords": ["HBM", "수요"], "weaken_conditions": "HBM 고객사 이탈"}, "title": "단일판매ㆍ공급계약 해지", "body": "공시 본문 전체...", "draft_label": "weaken", "draft_quote": "공급계약을 해지", "human_label": null, "reviewed": false}
+```
+
+`reason`의 필드는 `ReasonInput`과 같습니다(`types`, `memo`, `source_title`, `summary`, `keywords`(JSON 배열), `weaken_conditions`). 잘못된 라벨, split, JSON은 `ValueError: line N: ...`으로 줄 번호와 함께 실패합니다.
+
+## dev / test 분할
+
+- `dev`: 프롬프트와 임계값을 고치며 반복해서 돌리는 세트.
+- `test`: 3b 진행 여부를 결정할 때 단 한 번만 돌립니다. `--split test`는 경고를 출력합니다. test 결과를 보고 프롬프트를 고치면 오염입니다.
+
+## reviewed / human_label
+
+러너는 `reviewed == true`, `human_label`이 있고, 요청한 split과 일치하는 행만 씁니다. 사람이 직접 확인해 `human_label`을 채우고 `reviewed`를 `true`로 바꾼 행만 점수에 들어갑니다. 정답은 `human_label`이고 `draft_label`은 참고용 초안입니다.
+
+## 실행
+
+저장소 루트에서 api venv로 실행합니다(스크립트가 `api/`를 `sys.path`에 추가하므로 `PYTHONPATH`는 필요 없습니다).
+
+```
+export ANTHROPIC_API_KEY=...   # 없으면 종료 코드 2
+api/.venv/bin/python eval/run_eval.py --split dev --data eval/data --model <model-id>
+```
+
+출력: 처리 행 수, `LlmError`로 제외된 행(치명적이지 않음), gold 클래스별 개수, draft와 human의 불일치율(draft가 없는 행은 따로 표시), 그리고 `Scores`(weaken precision/recall, macro F1, quote dropout, 토큰, 평균 지연). precision은 후보(candidate) weaken(검증된 인용 + 신뢰도 0.7 이상)만 양성으로 셉니다. 분모가 0인 지표는 `None`입니다.
+
+## 오염 주의
+
+- 초안 라벨은 API 호출이 아니라 Claude Code 세션 모델이 만든 것이고, 평가 대상 judge는 다른 모델입니다. 같은 계열의 편향이 섞일 수 있습니다.
+- 평가 행(공시 본문, 메모, 정답)을 프롬프트 파일(`prompts/`)에 예시로 넣지 마세요. 넣으면 그 행으로 평가하는 순간 누수입니다.
+- 검수자는 가능하면 `draft_label`을 보기 전에 먼저 라벨을 매기세요(앵커링 방지).
+- 결과를 보고할 때 draft와 human의 불일치율을 함께 적으세요. 불일치가 낮으면 초안에 끌려갔을 가능성도 의심해야 합니다.

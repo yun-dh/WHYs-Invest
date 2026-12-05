@@ -106,6 +106,8 @@ class ReasonCard(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     position: Mapped[Position] = relationship(back_populates="reason_cards")
+    # No passive_deletes: SQLite does not enforce FKs, so the ORM must delete children itself.
+    judgments: Mapped[list["Judgment"]] = relationship(cascade="all, delete-orphan")
 
 
 class SellRule(Base):
@@ -203,7 +205,9 @@ class Judgment(Base):
     )
 
     id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
-    reason_card_id: Mapped[str] = mapped_column(ForeignKey("reason_cards.id"), index=True)
+    reason_card_id: Mapped[str] = mapped_column(
+        ForeignKey("reason_cards.id", ondelete="CASCADE"), index=True
+    )
     news_item_id: Mapped[str] = mapped_column(ForeignKey("news_items.id"), index=True)
     label: Mapped[str] = mapped_column(String)  # 'support' | 'weaken' | 'unrelated'
     quote: Mapped[str] = mapped_column(String)

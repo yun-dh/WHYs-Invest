@@ -224,3 +224,16 @@ def test_judgment_unique_per_card_item_prompt(session, user_id):
     session.add(_judgment(card, news, "v1"))
     with pytest.raises(IntegrityError):
         session.flush()
+
+
+def test_deleting_position_deletes_judgments_of_its_reason_cards(session, user_id):
+    card, news = _card_and_news(session, user_id)
+    session.add(_judgment(card, news))
+    session.commit()
+    position = session.get(Position, card.position_id)
+
+    session.delete(position)
+    session.commit()
+
+    assert session.query(Judgment).count() == 0
+    assert session.query(NewsItem).count() == 1

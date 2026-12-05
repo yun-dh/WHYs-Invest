@@ -42,6 +42,7 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(
             ["reason_card_id"],
             ["reason_cards.id"],
+            ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint(

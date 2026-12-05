@@ -78,3 +78,56 @@ def test_document_text_transport_error_is_key_free():
     with pytest.raises(DartError) as exc:
         client_with(handler).document_text("1")
     assert KEY not in str(exc.value) and exc.value.__cause__ is None
+
+
+# ---- resource bounds (third-party bytes) ----
+
+TOTAL_BUDGET = 4_000_000
+
+
+def make_deflated_zip(members: dict[str, bytes]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as z:
+        for name, data in members.items():
+            z.writestr(name, data)
+    return buf.getvalue()
+
+
+def test_many_members_stay_within_total_budget():
+    members = {f"m{i}.xml": b"<P>" + b"a" * 1_000_000 + b"</P>" for i in range(100)}
+    text = extract_text(make_deflated_zip(members))
+    assert 0 < len(text) <= TOTAL_BUDGET
+
+
+def test_member_count_is_capped():
+    members = {f"m{i}.xml": f"<P>word{i}</P>".encode() for i in range(200)}
+    text = extract_text(make_deflated_zip(members))
+    assert "word0" in text and "word199" not in text
+
+
+def test_high_compression_member_does_not_exceed_budget():
+    import time
+
+    z = make_deflated_zip({"a.xml": b"<P>" + b"0" * 15_000_000 + b"</P>"})
+    start = time.monotonic()
+    text = extract_text(z)
+    assert len(text) <= TOTAL_BUDGET
+    assert time.monotonic() - start < 5
+
+
+def test_member_declared_larger_than_cap_is_skipped_not_read():
+    z = make_deflated_zip({"big.xml": b"0" * 50_000_000, "ok.xml": "<P>작은 본문</P>".encode()})
+    assert extract_text(z) == "작은 본문"
+
+
+def test_truncated_multibyte_tail_is_decoded_cleanly():
+    z = make_deflated_zip({"a.xml": ("<P>" + "가" * 2_000_000 + "</P>").encode("utf-8")})
+    text = extract_text(z)
+    assert "�" not in text and set(text) == {"가"}
+
+
+def test_oversized_http_response_raises_key_free():
+    body = b"PK" + b"0" * 21_000_000 + make_zip({"a.xml": "<P>본문</P>"})
+    with pytest.raises(DartError) as exc:
+        client_with(lambda r: httpx.Response(200, content=body)).document_text("1")
+    assert KEY not in str(exc.value) and exc.value.__cause__ is None

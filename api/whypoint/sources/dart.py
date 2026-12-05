@@ -18,7 +18,12 @@ import httpx
 _LIST_URL = "https://opendart.fss.or.kr/api/list.json"
 _DOCUMENT_URL = "https://opendart.fss.or.kr/api/document.xml"
 _TEXT_SUFFIXES = (".xml", ".html", ".htm")
-_MAX_MEMBER_BYTES = 20_000_000  # guards against decompression bombs; reads at most this per member
+# The zip is third-party input, so every dimension is bounded. The judge only ever uses the first
+# max_chars (~8000) characters, so a few MB of decompressed text in total is far more than needed.
+_MAX_TOTAL_BYTES = 4_000_000  # decompressed bytes read across all members
+_MAX_MEMBER_BYTES = 20_000_000  # members declaring a larger size are skipped unread
+_MAX_MEMBERS = 50  # members considered
+_MAX_RESPONSE_BYTES = 20_000_000  # downloaded zip size
 _VIEWER_URL = "https://dart.fss.or.kr/dsp/viewer.do?rcpNo={rcept_no}"
 
 
@@ -66,13 +71,17 @@ class _TextCollector(HTMLParser):
             self.parts.append(data)
 
 
-def _decode(raw: bytes) -> str:
-    for encoding in ("utf-8", "cp949"):
+def _decode(raw: bytes, truncated: bool = False) -> str:
+    # A byte-budget cut can split a multibyte character; drop up to 3 trailing bytes for UTF-8.
+    for trim in range(4 if truncated else 1):
         try:
-            return raw.decode(encoding)
+            return (raw[: len(raw) - trim] if trim else raw).decode("utf-8")
         except UnicodeDecodeError:
             continue
-    return raw.decode("utf-8", errors="replace")
+    try:
+        return raw.decode("cp949")
+    except UnicodeDecodeError:
+        return raw.decode("utf-8", errors="replace")
 
 
 def extract_text(zip_bytes: bytes) -> str:
@@ -82,24 +91,31 @@ def extract_text(zip_bytes: bytes) -> str:
     except zipfile.BadZipFile:
         raise DartError("DART document is not a zip archive") from None
     texts: list[str] = []
+    remaining = _MAX_TOTAL_BYTES
     with archive:
-        for name in archive.namelist():
-            if not name.lower().endswith(_TEXT_SUFFIXES):
+        for info in archive.infolist()[:_MAX_MEMBERS]:
+            if remaining <= 0:
+                break
+            if not info.filename.lower().endswith(_TEXT_SUFFIXES):
                 continue
+            if info.file_size > _MAX_MEMBER_BYTES:
+                continue
+            limit = min(remaining, _MAX_MEMBER_BYTES)
             try:
-                with archive.open(name) as member:
-                    raw = member.read(_MAX_MEMBER_BYTES)
+                with archive.open(info) as member:
+                    raw = member.read(limit)
             except (zipfile.BadZipFile, NotImplementedError, RuntimeError, OSError):
                 raise DartError("DART document could not be read") from None
+            remaining -= len(raw)
             parser = _TextCollector()
-            parser.feed(_decode(raw))
+            parser.feed(_decode(raw, truncated=len(raw) == limit))
             parser.close()
             text = " ".join("".join(parser.parts).split())
             if text:
                 texts.append(text)
     if not texts:
         raise DartError("DART document has no text")
-    return " ".join(texts)
+    return " ".join(texts)[:_MAX_TOTAL_BYTES]
 
 
 def _parse_row(row: dict) -> Disclosure | None:
@@ -160,9 +176,18 @@ class DartClient:
     def document_text(self, rcept_no: str) -> str:
         params = {"crtfc_key": self._api_key, "rcept_no": rcept_no}
         try:
-            response = self._client.get(_DOCUMENT_URL, params=params, timeout=self._timeout)
-            response.raise_for_status()
-            content = response.content
+            with self._client.stream(
+                "GET", _DOCUMENT_URL, params=params, timeout=self._timeout
+            ) as response:
+                response.raise_for_status()
+                chunks: list[bytes] = []
+                size = 0
+                for chunk in response.iter_bytes():
+                    size += len(chunk)
+                    if size > _MAX_RESPONSE_BYTES:
+                        raise DartError("DART document too large")
+                    chunks.append(chunk)
+            content = b"".join(chunks)
         except httpx.HTTPError:
             # The key is in the request URL, so the original exception must not be chained.
             raise DartError("DART request failed") from None

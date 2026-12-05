@@ -19,6 +19,8 @@ from whypoint.core.db import make_engine
 from whypoint.disclosures.rules import important_label
 from whypoint.holdings.calc import avg_cost
 from whypoint.holdings.service import trade_rows
+from whypoint.judge.llm import AnthropicLlm, LlmClient
+from whypoint.judge.service import enrich_pending, judge_pending
 from whypoint.models import Alert, NewsItem, Position, PriceSnapshot, Stock
 from whypoint.sources.dart import DartClient, DartError, DartSource
 from whypoint.sources.prices import Bar, BarSource, MarketBars
@@ -42,6 +44,12 @@ class RunResult:
     disclosure_alerts: int = 0
     dart_skipped: list[str] = field(default_factory=list)
     dart_failed: list[str] = field(default_factory=list)
+    enriched: int = 0
+    judged: int = 0
+    judge_candidates: int = 0
+    judge_body_missing: int = 0
+    judge_failed: int = 0
+    llm_skipped: bool = False
 
 
 def _alerts_for(session: Session, position: Position, history: list[Bar], as_of: date) -> int:
@@ -161,6 +169,9 @@ def run_pipeline(
     bars: BarSource,
     today: date,
     dart: DartSource | None = None,
+    llm: LlmClient | None = None,
+    judge_model: str = "claude-haiku-5-5",
+    doc_max_chars: int = 8000,
 ) -> RunResult:
     """Both modes snapshot each held stock's latest bar; morning also judges the last
     CATCH_UP_DAYS bars before `today` (today's bar may still be moving, so it is never judged)."""
@@ -204,6 +215,7 @@ def run_pipeline(
     # Price work is durable before the DART step starts, whatever that step does.
     session.commit()
     if dart is None:
+        result.llm_skipped = True
         return result
 
     try:
@@ -216,13 +228,31 @@ def run_pipeline(
         result.disclosures = result.disclosure_alerts = 0
         result.dart_skipped = []
         result.dart_failed = sorted(by_code)
+
+    # Shadow judging runs after the DART commit so a failure here cannot touch earlier work.
+    if llm is None:
+        result.llm_skipped = True
+        return result
+    try:
+        enriched = enrich_pending(session, llm, judge_model)
+        judged = judge_pending(session, llm, judge_model, dart, today, DART_DAYS, doc_max_chars)
+        session.commit()
+        result.enriched = enriched.enriched
+        result.judged = judged.judged
+        result.judge_candidates = judged.candidates
+        result.judge_body_missing = judged.body_missing
+        result.judge_failed = enriched.failed + judged.failed
+    except Exception as e:
+        # Type name only: an unmapped SDK error's message could carry key material.
+        session.rollback()
+        logger.warning("llm step aborted: %s", type(e).__name__)
     return result
 
 
 def _configure_logging() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     # httpx logs every request URL at INFO, and the DART URL carries the API key.
-    for name in ("httpx", "httpcore"):
+    for name in ("httpx", "httpcore", "anthropic"):
         logging.getLogger(name).setLevel(logging.WARNING)
 
 
@@ -239,11 +269,26 @@ def main(argv: list[str] | None = None) -> int:
     dart = DartClient(api_key) if api_key else None
     if dart is None:
         logger.info("dart: no key, skipped")
+    anthropic_key = get_settings().anthropic_api_key
+    llm = AnthropicLlm(anthropic_key) if anthropic_key else None
+    if llm is None:
+        logger.info("llm: no key, skipped")
     with Session(engine) as session:
-        result = run_pipeline(session, args[0], MarketBars(), today, dart)
+        result = run_pipeline(
+            session,
+            args[0],
+            MarketBars(),
+            today,
+            dart,
+            llm=llm,
+            judge_model=get_settings().judge_model,
+            doc_max_chars=get_settings().doc_max_chars,
+        )
     logger.info(
         "mode=%s today=%s snapshots=%d alerts=%d failed_codes=%s "
-        "disclosures=%d disclosure_alerts=%d dart_skipped=%s dart_failed=%s",
+        "disclosures=%d disclosure_alerts=%d dart_skipped=%s dart_failed=%s "
+        "enriched=%d judged=%d judge_candidates=%d judge_body_missing=%d judge_failed=%d "
+        "llm_skipped=%s",
         args[0],
         today,
         result.snapshots,
@@ -253,6 +298,12 @@ def main(argv: list[str] | None = None) -> int:
         result.disclosure_alerts,
         result.dart_skipped,
         result.dart_failed,
+        result.enriched,
+        result.judged,
+        result.judge_candidates,
+        result.judge_body_missing,
+        result.judge_failed,
+        result.llm_skipped,
     )
     return 0
 

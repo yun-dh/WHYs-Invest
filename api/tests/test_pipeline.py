@@ -3,10 +3,24 @@ from datetime import date, timedelta
 
 import httpx
 import pytest
+from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
-from tests.conftest import FakeDart
-from whypoint.models import Alert, NewsItem, Position, PriceSnapshot, SellRule, Stock, Trade
+from tests.conftest import FakeDart, FakeLlm
+from whypoint.models import (
+    Alert,
+    Base,
+    Judgment,
+    NewsItem,
+    Position,
+    PriceSnapshot,
+    ReasonCard,
+    SellRule,
+    Stock,
+    Trade,
+)
+from whypoint.pipeline import run as run_module
 from whypoint.pipeline.run import DART_DAYS, _configure_logging, run_pipeline
 from whypoint.sources.dart import DartClient, DartError, Disclosure
 from whypoint.sources.prices import Bar
@@ -290,3 +304,113 @@ def test_pipeline_logging_never_prints_the_dart_key(caplog):
     finally:
         httpx_logger.setLevel(saved[0])
         httpcore_logger.setLevel(saved[1])
+
+
+# ---- shadow LLM judging step ----
+
+ENRICH = {"summary": "요약", "keywords": ["a"], "weaken_conditions": "조건"}
+VERDICT = {"label": "weaken", "quote": "유상증자를 결정", "confidence": 0.9, "rationale": "r"}
+BODY = "회사는 유상증자를 결정하였다."
+
+
+def llm_responses():
+    return FakeLlm([ENRICH, VERDICT])
+
+
+def holder_with_reason(session):
+    p = open_position(session, "u1", "005930", corp_code=CORP)
+    p.reason_cards.append(ReasonCard(version=1, types=["growth"], memo="m", keywords=[]))
+    session.commit()
+    return p
+
+
+def judge_dart():
+    return FakeDart({CORP: [disc("1", IMPORTANT)]}, documents={"1": BODY})
+
+
+def test_llm_step_judges_and_stores(session):
+    holder_with_reason(session)
+    llm = llm_responses()
+    result = run_pipeline(session, "morning", FakeBars({}), TODAY, judge_dart(), llm=llm)
+    assert session.query(Judgment).count() == 1
+    assert (result.enriched, result.judged, result.llm_skipped) == (1, 1, False)
+    assert len(llm.calls) == 2
+
+    # Shadow only: a run without llm on an identical setup creates the same alerts.
+    other = create_engine(
+        "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
+    )
+    Base.metadata.create_all(other)
+    with Session(other) as s2:
+        holder_with_reason(s2)
+        run_pipeline(s2, "morning", FakeBars({}), TODAY, judge_dart())
+        assert s2.query(Judgment).count() == 0
+        assert s2.query(Alert).count() == session.query(Alert).count() == 1
+    other.dispose()
+
+
+def test_llm_step_skipped_without_llm_or_dart(session):
+    holder_with_reason(session)
+    result = run_pipeline(session, "morning", FakeBars({}), TODAY, judge_dart())
+    assert result.llm_skipped is True
+    llm = llm_responses()
+    result = run_pipeline(session, "morning", FakeBars({}), TODAY, None, llm=llm)
+    assert result.llm_skipped is True
+    assert llm.calls == [] and session.query(Judgment).count() == 0
+
+
+def test_llm_failure_keeps_earlier_work(session, engine, caplog):
+    holder_with_reason(session)
+    llm = FakeLlm(lambda call: RuntimeError("sk-ant-SECRET"))
+    fake = FakeBars({"005930": [bar(BEFORE, 100), bar(Y, 95)]})
+    result = run_pipeline(session, "morning", fake, TODAY, judge_dart(), llm=llm)
+    assert (result.enriched, result.judged, result.judge_candidates) == (0, 0, 0)
+    assert (result.judge_body_missing, result.judge_failed) == (0, 0)
+    assert "SECRET" not in caplog.text
+    assert "llm step aborted: RuntimeError" in caplog.text
+    with Session(engine) as fresh:
+        assert fresh.query(PriceSnapshot).count() == 1
+        assert fresh.query(NewsItem).count() == 1
+        assert fresh.query(Judgment).count() == 0
+        assert fresh.query(Alert).count() == 1  # the DART step's disclosure alert
+
+
+def test_rerun_does_not_duplicate_judgments(session):
+    holder_with_reason(session)
+    llm = FakeLlm(
+        lambda call: ENRICH if "summary" in call["schema"].get("properties", {}) else VERDICT
+    )
+    run_pipeline(session, "morning", FakeBars({}), TODAY, judge_dart(), llm=llm)
+    run_pipeline(session, "morning", FakeBars({}), TODAY, judge_dart(), llm=llm)
+    assert session.query(Judgment).count() == 1
+
+
+def test_main_wires_llm_only_with_key(engine, monkeypatch, caplog):
+    from types import SimpleNamespace
+
+    seen = {}
+
+    def fake_run(session, mode, bars, today, dart=None, llm=None, **kwargs):
+        seen["llm"] = llm
+        seen["kwargs"] = kwargs
+        return run_module.RunResult()
+
+    settings = SimpleNamespace(
+        database_url="sqlite://",
+        dart_api_key=None,
+        anthropic_api_key=None,
+        judge_model="m",
+        doc_max_chars=123,
+    )
+    monkeypatch.setattr(run_module, "get_settings", lambda: settings)
+    monkeypatch.setattr(run_module, "make_engine", lambda url: engine)
+    monkeypatch.setattr(run_module, "run_pipeline", fake_run)
+    caplog.set_level(logging.INFO)
+    assert run_module.main(["evening"]) == 0
+    assert seen["llm"] is None
+    assert "llm: no key, skipped" in caplog.text
+
+    settings.anthropic_api_key = "sk-ant-x"
+    assert run_module.main(["evening"]) == 0
+    assert seen["llm"] is not None
+    assert seen["kwargs"] == {"judge_model": "m", "doc_max_chars": 123}

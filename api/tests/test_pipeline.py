@@ -375,13 +375,21 @@ def test_llm_failure_keeps_earlier_work(session, engine, caplog):
         assert fresh.query(Alert).count() == 1  # the DART step's disclosure alert
 
 
-def test_rerun_does_not_duplicate_judgments(session):
+def test_rerun_does_not_duplicate_judgments(session, caplog):
     holder_with_reason(session)
     llm = FakeLlm(
         lambda call: ENRICH if "summary" in call["schema"].get("properties", {}) else VERDICT
     )
     run_pipeline(session, "morning", FakeBars({}), TODAY, judge_dart(), llm=llm)
-    run_pipeline(session, "morning", FakeBars({}), TODAY, judge_dart(), llm=llm)
+    assert len(llm.calls) == 2
+    caplog.clear()
+    caplog.set_level(logging.WARNING)
+    r2 = run_pipeline(session, "morning", FakeBars({}), TODAY, judge_dart(), llm=llm)
+    # Dedupe must prevent the call itself; a duplicate insert would only be hidden by the
+    # IntegrityError rollback, so check calls, counters and the absence of an abort.
+    assert len(llm.calls) == 2
+    assert (r2.enriched, r2.judged) == (0, 0)
+    assert "llm step aborted" not in caplog.text
     assert session.query(Judgment).count() == 1
 
 

@@ -31,10 +31,10 @@
 - 복기: 이유 유형별 건수·평균 수익률·평균 보유 기간, 처음 정한 조건대로 판 비율
 
 **되는 것 (계획 2a, 배포 환경 미확인)**
-- 가격·차트 알림: 매일 08:00 KST에 **직전 거래일 일봉**으로 팔 조건을 판정해 앱 안 알림 목록(`/alerts`, 헤더에 안 읽은 개수)에 쌓습니다. 목표가·손절가는 종가뿐 아니라 그날 장중 고가·저가로 닿았는지도 봅니다. 차트 조건(종가가 20일·60일 이동평균 아래, 평균 매수가 대비 -N%)은 종가 기준입니다
+- 가격·차트 알림: 매일 08:07 KST(GitHub 예약 실행이라 늦어질 수 있음)에 **직전 거래일 일봉**으로 팔 조건을 판정해 앱 안 알림 목록(`/alerts`, 헤더에 안 읽은 개수)에 쌓습니다. 목표가·손절가는 종가뿐 아니라 그날 장중 고가·저가로 닿았는지도 봅니다. 차트 조건(종가가 20일·60일 이동평균 아래, 평균 매수가 대비 -N%)은 종가 기준입니다
 - 조건이 **새로 충족된 날만** 알립니다. 며칠째 유지되는 동안은 다시 알리지 않고, 하루라도 벗어났다가 다시 충족되면 다시 알립니다. 같은 날 같은 조건은 한 번만 기록됩니다
 - 아침 실행이 빠지거나 실패해도 알림을 잃지 않도록 매번 최근 5거래일을 다시 판정합니다(이미 기록된 날은 건너뜀). 매수 전 날짜와 가격이 0인 날(거래정지 등)은 판정하지 않습니다
-- 평일 16:30 KST 실행은 알림 없이 일봉 값만 `price_snapshots`에 기록합니다. 마감 후 값이 언제 고정되는지 관찰해 판정 시각을 정하기 위해서입니다
+- 평일 16:37 KST 실행은 알림 없이 일봉 값만 `price_snapshots`에 기록합니다. 마감 후 값이 언제 고정되는지 관찰해 판정 시각을 정하기 위해서입니다
 - 알림 문구는 조건·날짜·관측값과 사용자가 적은 산 이유만 보여 주고, 매도를 권하는 표현은 쓰지 않습니다
 
 **되는 것 (계획 2b, DART 공시, 실제 DART로는 미확인)**
@@ -167,7 +167,7 @@ cd web && npm run lint && npm run typecheck && npm test && npm run build
 4. **로그인 연결** — Google Cloud에서 OAuth 클라이언트(웹 애플리케이션)를 만든다. 승인된 자바스크립트 원본은 웹 주소, 승인된 리디렉션 URI는 `<Supabase 프로젝트 URL>/auth/v1/callback`이다. 동의 화면이 *테스트* 상태면 테스트 사용자에 본인 계정을 추가한다. 만든 클라이언트 ID와 보안 비밀번호를 Supabase → Authentication → Sign In / Providers → Google에 입력해 켠다. Supabase Authentication → URL Configuration의 Site URL은 웹 주소, Redirect URLs는 `<웹 주소>/**`로 한다.
 5. **종목 마스터 적재** — Render 무료 플랜은 쉘이 없을 수 있으므로(확인 필요), 로컬에서 `DATABASE_URL`을 Supabase 주소로 지정해 `python -m whypoint.sources.stock_master`를 한 번 실행한다. `.env`를 고치지 않고 셸에서 일시적으로 지정하는 편이 안전하다.
 6. 웹 주소에서 로그인 → 매수 기록 → 보유 목록에 현재가와 수익률이 보이는지 확인한다.
-7. **알림 파이프라인** — GitHub 저장소 Settings → Secrets and variables → Actions에 `DATABASE_URL`(Render와 같은 Supabase 연결 문자열)을 추가한다. Actions 탭의 *pipeline* 워크플로를 *Run workflow*로 수동 실행해(먼저 `evening`, 다음 `morning`) 성공하는지 확인한다. 이후에는 평일 16:30 KST(기록)와 매일 08:00 KST(기록과 판정)에 자동 실행된다. 같은 날 다시 실행해도 알림은 중복되지 않는다.
+7. **알림 파이프라인** — GitHub 저장소 Settings → Secrets and variables → Actions에 `DATABASE_URL`(Render와 같은 Supabase 연결 문자열)을 추가한다. Actions 탭의 *pipeline* 워크플로를 *Run workflow*로 수동 실행해(먼저 `evening`, 다음 `morning`) 성공하는지 확인한다. 이후에는 평일 16:37 KST(기록)와 매일 08:07 KST(기록과 판정)에 자동 실행된다. 같은 날 다시 실행해도 알림은 중복되지 않는다.
 8. **DART 공시 (계획 2b)** — 아래 순서로 진행한다. 키는 반드시 본인이 직접 입력하고, 채팅·이슈·커밋에 붙여 넣지 않는다.
    1. DB 마이그레이션: Render가 배포할 때 `alembic upgrade head`를 자동 실행한다(마이그레이션 0003이 `news_items` 테이블을 추가한다. `stocks.dart_corp_code` 컬럼은 0001부터 있다).
    2. Render 환경변수에 `DART_API_KEY`를 추가한다(매수 화면의 공시 후보용).

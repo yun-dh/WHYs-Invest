@@ -478,6 +478,8 @@ def test_main_wires_llm_only_with_key(engine, monkeypatch, caplog):
         database_url="sqlite://",
         dart_api_key=None,
         anthropic_api_key=None,
+        openai_api_key=None,
+        llm_provider="anthropic",
         judge_model="m",
         doc_max_chars=123,
     )
@@ -496,9 +498,16 @@ def test_main_wires_llm_only_with_key(engine, monkeypatch, caplog):
     assert seen["llm"] is not None
     assert seen["kwargs"] == {"judge_model": "m", "doc_max_chars": 123}
 
+    settings.llm_provider = "openai"  # an Anthropic key alone must not enable the OpenAI provider
+    assert run_module.main(["evening"]) == 0
+    assert seen["llm"] is None
+    settings.openai_api_key = "sk-x"
+    assert run_module.main(["evening"]) == 0
+    assert seen["llm"] is not None
+
 
 def test_configure_logging_mutes_all_http_loggers():
-    names = ("httpx", "httpx2", "httpcore", "anthropic")
+    names = ("httpx", "httpx2", "httpcore", "anthropic", "openai")
     saved = {n: logging.getLogger(n).level for n in names}
     try:
         _configure_logging()

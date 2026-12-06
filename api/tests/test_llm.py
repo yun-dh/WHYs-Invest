@@ -3,10 +3,11 @@ from types import SimpleNamespace
 
 import anthropic
 import httpx
+import openai
 import pytest
 
 from whypoint.core.config import Settings
-from whypoint.judge.llm import AnthropicLlm, LlmError, LlmResult
+from whypoint.judge.llm import AnthropicLlm, LlmError, LlmResult, OpenAiLlm, make_llm
 
 KEY = "sk-ant-secret-123"
 SCHEMA = {"type": "object", "properties": {"a": {"type": "integer"}}}
@@ -142,3 +143,88 @@ def test_unexpected_sdk_exception_becomes_llm_error():
 
 def test_client_uses_single_retry():
     assert AnthropicLlm(KEY)._client.max_retries == 1
+
+
+class StubOpenAi:
+    def __init__(self, response=None, error=None):
+        self.response, self.error, self.kwargs = response, error, None
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    def _create(self, **kw):
+        self.kwargs = kw
+        if self.error:
+            raise self.error
+        return self.response
+
+
+def _oai_resp(text='{"a": 1}', refusal=None, finish_reason="stop"):
+    return SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                finish_reason=finish_reason,
+                message=SimpleNamespace(content=text, refusal=refusal),
+            )
+        ],
+        usage=SimpleNamespace(prompt_tokens=11, completion_tokens=7),
+    )
+
+
+def _oai_call(client):
+    llm = OpenAiLlm("sk-openai-secret", client=client)
+    return llm.complete_json(model="m", system="sys", user="usr", schema=SCHEMA)
+
+
+def test_openai_sends_strict_json_schema_and_parses_usage():
+    client = StubOpenAi(_oai_resp())
+    assert _oai_call(client) == LlmResult(data={"a": 1}, input_tokens=11, output_tokens=7)
+    kw = client.kwargs
+    assert kw["model"] == "m" and kw["max_completion_tokens"] == 1024 + 2048
+    assert kw["reasoning_effort"] == "low"
+    assert kw["messages"] == [
+        {"role": "system", "content": "sys"},
+        {"role": "user", "content": "usr"},
+    ]
+    assert kw["response_format"]["json_schema"] == {
+        "name": "result",
+        "schema": SCHEMA,
+        "strict": True,
+    }
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        _oai_resp(refusal="no"),
+        _oai_resp(text="not json"),
+        _oai_resp(text=None),
+        _oai_resp(text='{"a"', finish_reason="length"),
+        None,
+    ],
+)
+def test_openai_bad_responses_become_llm_error(response):
+    with pytest.raises(LlmError) as info:
+        _oai_call(StubOpenAi(response))
+    assert "sk-openai-secret" not in str(info.value)
+
+
+def test_openai_status_error_keeps_status_but_not_key_or_body():
+    request = httpx.Request("POST", "https://x")
+    response = httpx.Response(401, request=request, text="body sk-openai-secret")
+    err = openai.AuthenticationError("boom sk-openai-secret", response=response, body=None)
+    with pytest.raises(LlmError) as info:
+        _oai_call(StubOpenAi(error=err))
+    assert info.value.status_code == 401 and info.value.is_auth
+    assert "sk-openai-secret" not in str(info.value) and "body" not in str(info.value)
+
+
+def test_make_llm_picks_provider_and_requires_its_key():
+    assert isinstance(make_llm("openai", None, "k"), OpenAiLlm)
+    assert isinstance(make_llm("anthropic", "k", None), AnthropicLlm)
+    assert make_llm("openai", "only-anthropic", None) is None
+
+
+def test_empty_env_values_fall_back_to_defaults(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "")
+    monkeypatch.setenv("JUDGE_MODEL", "")
+    s = Settings(_env_file=None)
+    assert s.llm_provider == "anthropic" and s.judge_model == "claude-haiku-5-5"

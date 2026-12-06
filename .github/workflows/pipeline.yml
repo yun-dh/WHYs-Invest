@@ -52,4 +52,7 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DART_API_KEY: ${{ secrets.DART_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
+          JUDGE_MODEL: ${{ vars.JUDGE_MODEL }}
         run: python -m whypoint.pipeline.run "$MODE"

@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "api"))
 
 from whypoint.judge.core import judge_text  # noqa: E402
 from whypoint.judge.evalset import load_dir, usable  # noqa: E402
-from whypoint.judge.llm import AnthropicLlm, LlmError  # noqa: E402
+from whypoint.judge.llm import LlmError, make_llm  # noqa: E402
 from whypoint.judge.metrics import score  # noqa: E402
 
 _DEFAULT_DATA = Path(__file__).resolve().parent / "data"
@@ -25,12 +25,13 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Evaluate the reason judge on the labeled eval set.")
     ap.add_argument("--split", choices=["dev", "test"], required=True)
     ap.add_argument("--data", type=Path, default=_DEFAULT_DATA, help="dir of *.jsonl eval files")
-    ap.add_argument("--model", required=True, help="Anthropic model id to judge with")
+    ap.add_argument("--model", required=True, help="model id to judge with")
     args = ap.parse_args(argv)
 
-    key = os.environ.get("ANTHROPIC_API_KEY")
-    if not key:
-        print("ANTHROPIC_API_KEY is not set; export it and retry.", file=sys.stderr)
+    provider = os.environ.get("LLM_PROVIDER", "anthropic")
+    llm = make_llm(provider, os.environ.get("ANTHROPIC_API_KEY"), os.environ.get("OPENAI_API_KEY"))
+    if llm is None:
+        print(f"No API key for provider {provider}; export it and retry.", file=sys.stderr)
         return 2
     if args.split == "test":
         print(
@@ -49,7 +50,6 @@ def main(argv: list[str] | None = None) -> int:
         print(f"no usable rows for split={args.split} under {args.data}", file=sys.stderr)
         return 1
 
-    llm = AnthropicLlm(key)
     pairs, latencies, errors = [], [], []
     for row in rows:
         t0 = time.perf_counter()

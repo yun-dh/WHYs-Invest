@@ -21,7 +21,7 @@ from whypoint.core.db import make_engine
 from whypoint.disclosures.rules import important_label
 from whypoint.holdings.calc import avg_cost
 from whypoint.holdings.service import trade_rows
-from whypoint.judge.llm import AnthropicLlm, LlmClient
+from whypoint.judge.llm import LlmClient, make_llm
 from whypoint.judge.service import (
     LLM_DEADLINE_S,
     MAX_LLM_CALLS,
@@ -279,7 +279,7 @@ def run_pipeline(
 def _configure_logging() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     # httpx logs every request URL at INFO, and the DART URL carries the API key.
-    for name in ("httpx", "httpx2", "httpcore", "anthropic"):
+    for name in ("httpx", "httpx2", "httpcore", "anthropic", "openai"):
         logging.getLogger(name).setLevel(logging.WARNING)
 
 
@@ -296,8 +296,8 @@ def main(argv: list[str] | None = None) -> int:
     dart = DartClient(api_key) if api_key else None
     if dart is None:
         logger.info("dart: no key, skipped")
-    anthropic_key = get_settings().anthropic_api_key
-    llm = AnthropicLlm(anthropic_key) if anthropic_key else None
+    settings = get_settings()
+    llm = make_llm(settings.llm_provider, settings.anthropic_api_key, settings.openai_api_key)
     if llm is None:
         logger.info("llm: no key, skipped")
     with Session(engine) as session:

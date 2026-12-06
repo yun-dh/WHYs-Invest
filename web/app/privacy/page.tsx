@@ -56,8 +56,8 @@ const sections: { title: string; body: React.ReactNode }[] = [
         <li>Vercel, Render: 웹 화면과 서버 처리(요청에 담긴 정보).</li>
         <li>GitHub Actions: 하루 두 번 시세와 공시를 수집하고 알림을 만드는 작업(데이터베이스 접속).</li>
         <li>
-          AI 판정(Anthropic): 공시가 산 이유를 뒷받침하는지 AI로 살펴보는 기능입니다. 켜져 있으면
-          내가 적은 산 이유(메모)와 공시 본문이 Anthropic API로 전송됩니다. 현재는 이 기능이 꺼져
+          AI 판정(OpenAI): 공시가 산 이유를 뒷받침하는지 AI로 살펴보는 기능입니다. 켜져 있으면
+          내가 적은 산 이유(메모)와 공시 본문이 OpenAI API로 전송됩니다. 현재는 이 기능이 꺼져
           있고, 결과를 화면에 보여 주지도 않습니다. 켜기 전에 이 문서를 먼저 고칩니다.
         </li>
         <li>

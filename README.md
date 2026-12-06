@@ -48,15 +48,15 @@
 - 사용자에게는 아무것도 보이지 않습니다. 화면, 알림, 이유 상태 배지는 그대로이며 결과는 DB에만 쌓입니다. 설계: [docs/superpowers/specs/2026-12-05-plan-3a-reason-judgment-shadow-design.md](docs/superpowers/specs/2026-12-05-plan-3a-reason-judgment-shadow-design.md)
 - 저장되는 것: `judgments`(이유 카드 × 공시별 판정: label, 검증된 인용문, confidence, rationale, 프롬프트 버전, 원본 출력), `news_items.body_text`(공시 본문, 앞 `doc_max_chars`자), 이유 카드의 `ai_summary`·`keywords`·`weaken_conditions`(카드 버전별로 지연 생성)
 - 파이프라인은 DART 단계 뒤에 이 LLM 단계를 돌립니다. 실패해도 시세 기록과 DART 수집은 이미 커밋된 상태로 남습니다
-- 배포 순서: main에 머지 → Render 배포가 마이그레이션 0004를 적용 → 그 다음에 `ANTHROPIC_API_KEY` GitHub 시크릿 추가
+- 배포 순서: main에 머지 → Render 배포가 마이그레이션 0004를 적용 → 그 다음에 `OPENAI_API_KEY` GitHub 시크릿(과 변수 `LLM_PROVIDER=openai`, `JUDGE_MODEL=<모델 ID>`) 추가
 - LLM 단계의 상한: 연속 3회 실패 시 중단, 인증 오류(401/403)는 즉시 중단, 실행당 호출 200회와 시작 후 8분이 넘으면 새 호출을 하지 않습니다. 중단돼도 그때까지 성공한 결과는 커밋됩니다. 중단 사유는 로그의 `llm_stopped`에 남습니다(`auth`, `consecutive_failures`, `call_cap`, `deadline`)
 - 이유 카드의 `ai_summary`·`keywords`·`weaken_conditions`는 API 응답에 내보내지 않습니다(shadow mode). `judgments.raw_output`은 모델이 낸 원문이 아니라 파싱한 dict를 다시 직렬화한 JSON입니다
-- **`ANTHROPIC_API_KEY`**: GitHub Actions Secrets에 직접 추가합니다(채팅·이슈·커밋에 붙여 넣지 않음). 없으면 이유 구조화와 판정 단계만 건너뛰고 워크플로는 실패하지 않습니다. 이 단계가 켜지면 **사용자가 적은 산 이유 메모와 공시 본문이 Anthropic API로 전송됩니다**
+- **`OPENAI_API_KEY`**(또는 `LLM_PROVIDER=anthropic`일 때 `ANTHROPIC_API_KEY`): GitHub Actions Secrets에 직접 추가합니다. 공급자는 Variables의 `LLM_PROVIDER`(`openai`|`anthropic`, 기본 anthropic)로 고르고, 모델은 Variables의 `JUDGE_MODEL`로 정합니다(채팅·이슈·커밋에 붙여 넣지 않음). 없으면 이유 구조화와 판정 단계만 건너뛰고 워크플로는 실패하지 않습니다. 이 단계가 켜지면 **사용자가 적은 산 이유 메모와 공시 본문이 선택한 공급자(OpenAI 또는 Anthropic) API로 전송됩니다**
 - 평가 절차 (자세한 형식은 [eval/README.md](eval/README.md)):
   1. `api/.venv/bin/python eval/export_items.py`로 수집된 공시를 `eval/data/items.jsonl`로 내보냅니다(`DATABASE_URL`, `DART_API_KEY`를 셸에서 export해야 합니다. `.env`는 현재 디렉터리 것만 읽히므로 저장소 루트에서 실행하면 `api/.env`는 적용되지 않고, `api/`에서 실행할 때만 적용됩니다. DB는 읽기만 합니다). 이 파일은 실제 공시 본문이 든 로컬 작업 파일이라 **커밋하지 않습니다**(루트 `.gitignore`에 규칙이 있음)
   2. Claude Code 세션이 `items.jsonl`을 읽고 `draft_label`/`draft_quote` 초안과 합성 이유 카드를 만들어 `eval/data/*.jsonl`에 씁니다(API 호출 없음)
   3. 사용자가 직접 검수해 `human_label`을 채우고 `reviewed`를 `true`로 바꿉니다
-  4. `api/.venv/bin/python eval/run_eval.py --split dev --model <model-id>` (`ANTHROPIC_API_KEY` 필요)
+  4. `api/.venv/bin/python eval/run_eval.py --split dev --model <model-id>` (`LLM_PROVIDER`와 그 공급자의 키 필요)
 - 평가의 오염 주의 (설계 문서 §4.4): 초안 라벨러(Claude Code 세션 모델)와 판정기(Haiku 5.5)는 다르지만 같은 계열의 편향이 섞일 수 있습니다. 검수자가 초안에 끌려갈 수 있어 초안을 보기 전에 먼저 라벨을 매기고, 초안과 다르게 고친 비율을 함께 보고합니다. 평가 행은 프롬프트의 few-shot에 쓰지 않습니다. 프롬프트 수정은 dev만 보고 test는 3b 진입을 결정할 때 한 번만 엽니다. weaken 클래스는 일부러 많이 뽑고 이유 카드 일부는 합성이라, 수치는 실서비스 성능의 추정일 뿐입니다
 - 3b(알림, 배지)로 넘어가는 기준값은 test를 처음 열기 전에 설계 문서에 적습니다(제안: weaken precision 0.8 이상, 확정은 사용자 승인)
 
@@ -150,7 +150,7 @@ cd web && npm run lint && npm run typecheck && npm test && npm run build
 | api | `SUPABASE_JWKS_URL` | 비대칭 키로 서명할 때(설정하면 이쪽이 우선) |
 | api | `CORS_ORIGINS` | 웹 주소, 쉼표로 여러 개 (예: `http://localhost:3000`) |
 | api | `DART_API_KEY` | DART OpenAPI 인증키(선택). 없으면 공시 수집·후보 조회를 건너뜀. 로컬은 `api/.env`, 배포는 Render 환경변수와 GitHub Secrets |
-| api | `ANTHROPIC_API_KEY` | Anthropic API 키(선택). 없으면 이유 구조화·판정 단계를 건너뜀. 배포는 GitHub Secrets, 평가 실행은 로컬 셸 |
+| api | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `LLM_PROVIDER`, `JUDGE_MODEL` | 선택한 공급자의 API 키(선택). 없으면 이유 구조화·판정 단계를 건너뜀. 배포는 GitHub Secrets, 평가 실행은 로컬 셸 |
 | web | `NEXT_PUBLIC_API_URL` | API 주소 (기본 `http://localhost:8000`) |
 | web | `NEXT_PUBLIC_SUPABASE_URL` | Supabase 프로젝트 URL |
 | web | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon 키 (공개 키) |

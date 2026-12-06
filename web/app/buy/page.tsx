@@ -19,12 +19,12 @@ import {
 } from "@/lib/buyForm";
 import type { PositionDetail } from "@/lib/types";
 
-const field = "w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm";
+const field = "w-full rounded-sm border border-muted/50 px-3 py-2 text-sm";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-sm font-medium text-zinc-700">{title}</h2>
+      <h2 className="text-sm font-medium text-ink">{title}</h2>
       {children}
     </section>
   );
@@ -63,7 +63,7 @@ function BuyForm() {
     <main className="mx-auto w-full max-w-xl flex-1 px-4 py-6">
         <div className="mb-4 flex items-center justify-between">
           <h1 className="text-xl font-semibold">매수 기록하기</h1>
-          <Link href="/" className="text-sm text-zinc-500 underline">
+          <Link href="/" className="text-sm text-muted underline">
             보유 종목
           </Link>
         </div>
@@ -82,7 +82,7 @@ function BuyForm() {
               className={field}
               aria-label="매수일"
             />
-            {errors.tradedAt && <p className="text-xs text-red-600">{errors.tradedAt}</p>}
+            {errors.tradedAt && <p className="text-xs text-up">{errors.tradedAt}</p>}
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <input
@@ -93,7 +93,7 @@ function BuyForm() {
                   className={field}
                   aria-label="매수가"
                 />
-                {errors.price && <p className="mt-1 text-xs text-red-600">{errors.price}</p>}
+                {errors.price && <p className="mt-1 text-xs text-up">{errors.price}</p>}
               </div>
               <div>
                 <input
@@ -104,7 +104,7 @@ function BuyForm() {
                   className={field}
                   aria-label="수량"
                 />
-                {errors.qty && <p className="mt-1 text-xs text-red-600">{errors.qty}</p>}
+                {errors.qty && <p className="mt-1 text-xs text-up">{errors.qty}</p>}
               </div>
             </div>
           </Section>
@@ -151,12 +151,12 @@ function BuyForm() {
             </>
           )}
 
-          {serverError && <p className="text-sm text-red-600">{serverError}</p>}
+          {serverError && <p className="text-sm text-up">{serverError}</p>}
 
           <button
             type="submit"
             disabled={saving}
-            className="rounded-lg bg-zinc-900 px-4 py-3 text-sm font-medium text-white disabled:opacity-50"
+            className="rounded-sm bg-ink px-4 py-3 text-sm font-medium text-paper disabled:opacity-50"
           >
             {saving ? "저장 중…" : "기록하기"}
           </button>

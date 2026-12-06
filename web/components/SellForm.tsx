@@ -20,7 +20,7 @@ type Props = {
   onDone: () => void;
 };
 
-const field = "w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm";
+const field = "w-full rounded-sm border border-muted/50 px-3 py-2 text-sm";
 
 export function SellForm({ positionId, heldQty, firstBuyDate, onDone }: Props) {
   const [form, setForm] = useState<SellFormState>(() => emptySellForm(todayLocal(), heldQty));
@@ -62,7 +62,7 @@ export function SellForm({ positionId, heldQty, firstBuyDate, onDone }: Props) {
         className={field}
         aria-label="매도일"
       />
-      {errors.tradedAt && <p className="text-xs text-red-600">{errors.tradedAt}</p>}
+      {errors.tradedAt && <p className="text-xs text-up">{errors.tradedAt}</p>}
 
       <div className="grid grid-cols-2 gap-2">
         <div>
@@ -74,7 +74,7 @@ export function SellForm({ positionId, heldQty, firstBuyDate, onDone }: Props) {
             className={field}
             aria-label="매도가"
           />
-          {errors.price && <p className="mt-1 text-xs text-red-600">{errors.price}</p>}
+          {errors.price && <p className="mt-1 text-xs text-up">{errors.price}</p>}
         </div>
         <div>
           <input
@@ -85,7 +85,7 @@ export function SellForm({ positionId, heldQty, firstBuyDate, onDone }: Props) {
             className={field}
             aria-label="매도 수량"
           />
-          {errors.qty && <p className="mt-1 text-xs text-red-600">{errors.qty}</p>}
+          {errors.qty && <p className="mt-1 text-xs text-up">{errors.qty}</p>}
         </div>
       </div>
 
@@ -100,7 +100,7 @@ export function SellForm({ positionId, heldQty, firstBuyDate, onDone }: Props) {
                 aria-pressed={selected}
                 onClick={() => patch({ sellReason: reason.value })}
                 className={`rounded-full border px-3 py-1.5 text-sm ${
-                  selected ? "border-zinc-900 bg-zinc-100 font-medium" : "border-zinc-300 text-zinc-700"
+                  selected ? "border-ink bg-white font-medium" : "border-muted/50 text-ink"
                 }`}
               >
                 {reason.label}
@@ -108,16 +108,16 @@ export function SellForm({ positionId, heldQty, firstBuyDate, onDone }: Props) {
             );
           })}
         </div>
-        {errors.sellReason && <p className="mt-1 text-xs text-red-600">{errors.sellReason}</p>}
+        {errors.sellReason && <p className="mt-1 text-xs text-up">{errors.sellReason}</p>}
       </div>
 
-      {serverError && <p className="text-sm text-red-600">{serverError}</p>}
+      {serverError && <p className="text-sm text-up">{serverError}</p>}
 
       {/* Deliberately a quiet secondary button: this records a sale, it never nudges one. */}
       <button
         type="submit"
         disabled={saving}
-        className="rounded-lg border border-zinc-300 px-4 py-2 text-sm text-zinc-700 disabled:opacity-50"
+        className="rounded-sm border border-muted/50 px-4 py-2 text-sm text-ink disabled:opacity-50"
       >
         {saving ? "저장 중…" : "매도 기록 남기기"}
       </button>

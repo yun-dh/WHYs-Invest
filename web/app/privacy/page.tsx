@@ -106,8 +106,8 @@ export default function PrivacyPage() {
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-8">
       <h1 className="text-2xl font-semibold">개인정보 처리방침</h1>
-      <p className="mt-1 text-sm text-zinc-500">시행일 {EFFECTIVE_DATE}</p>
-      <div className="mt-6 space-y-6 text-sm leading-6 text-zinc-800">
+      <p className="mt-1 text-sm text-muted">시행일 {EFFECTIVE_DATE}</p>
+      <div className="mt-6 space-y-6 text-sm leading-6 text-ink">
         {sections.map((s) => (
           <section key={s.title}>
             <h2 className="mb-2 text-base font-semibold">{s.title}</h2>

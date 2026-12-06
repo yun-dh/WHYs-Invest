@@ -33,7 +33,7 @@ export default function LoginPage() {
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-6 pb-16">
       <div>
         <h1 className="text-2xl font-semibold">WHYs</h1>
-        <p className="mt-1 text-sm text-zinc-600">
+        <p className="mt-1 text-sm text-muted">
           산 이유를 적어 두고, 그 이유가 흔들릴 때를 챙겨 보세요.
         </p>
       </div>
@@ -41,13 +41,13 @@ export default function LoginPage() {
       <button
         type="button"
         onClick={signInWithGoogle}
-        className="rounded-lg bg-zinc-900 px-4 py-3 text-sm font-medium text-white"
+        className="rounded-sm bg-ink px-4 py-3 text-sm font-medium text-paper"
       >
         Google로 계속하기
       </button>
 
       <form onSubmit={sendMagicLink} className="flex flex-col gap-2">
-        <label htmlFor="email" className="text-sm text-zinc-600">
+        <label htmlFor="email" className="text-sm text-muted">
           또는 이메일로 로그인 링크 받기
         </label>
         <input
@@ -56,16 +56,16 @@ export default function LoginPage() {
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="rounded-lg border border-zinc-300 px-3 py-2 text-sm"
+          className="rounded-sm border border-muted/50 px-3 py-2 text-sm"
           placeholder="you@example.com"
         />
-        <button type="submit" className="rounded-lg border border-zinc-300 px-4 py-2 text-sm">
+        <button type="submit" className="rounded-sm border border-muted/50 px-4 py-2 text-sm">
           링크 보내기
         </button>
       </form>
 
-      {message && <p className="text-sm text-emerald-700">{message}</p>}
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {message && <p className="text-sm text-ink font-semibold">{message}</p>}
+      {error && <p className="text-sm text-up">{error}</p>}
     </main>
   );
 }

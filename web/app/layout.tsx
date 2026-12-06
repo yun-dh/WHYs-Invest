@@ -1,6 +1,10 @@
 import type { Metadata, Viewport } from "next";
+import { IBM_Plex_Sans_KR, Noto_Serif_KR } from "next/font/google";
 import { Disclaimer } from "@/components/Disclaimer";
 import "./globals.css";
+
+const plex = IBM_Plex_Sans_KR({ weight: ["400", "600"], variable: "--font-plex", display: "swap" });
+const notoSerif = Noto_Serif_KR({ weight: ["400", "600"], variable: "--font-noto-serif", display: "swap" });
 
 export const metadata: Metadata = {
   title: "WHYs",
@@ -11,12 +15,12 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#111827",
+  themeColor: "#f3f5f7",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="ko" className="h-full antialiased">
+    <html lang="ko" className={`h-full antialiased ${plex.variable} ${notoSerif.variable}`}>
       <body className="flex min-h-full flex-col pb-12">
         {children}
         <Disclaimer />

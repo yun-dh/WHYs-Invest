@@ -17,16 +17,16 @@ import type { PositionDetail } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
 const TONES = {
-  ok: "bg-emerald-50 text-emerald-700",
-  warn: "bg-amber-50 text-amber-700",
-  muted: "bg-zinc-100 text-zinc-500",
+  ok: "bg-white text-ink",
+  warn: "bg-marker text-ink",
+  muted: "bg-white text-muted",
 } as const;
 
 function Card({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="rounded-xl border border-zinc-200 p-4">
+    <section className="rounded-sm border border-rule p-4">
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-sm font-medium text-zinc-700">{title}</h2>
+        <h2 className="text-sm font-medium text-ink">{title}</h2>
         {action}
       </div>
       {children}
@@ -119,17 +119,17 @@ function Detail({ position, reload }: { position: PositionDetail; reload: () => 
     <div className="flex flex-col gap-4">
       <Card title={`${position.stock_name} (${position.stock_code})${open ? "" : " · 청산됨"}`}>
         <dl className="grid grid-cols-2 gap-y-2 text-sm">
-          <dt className="text-zinc-500">보유 수량</dt>
+          <dt className="text-muted">보유 수량</dt>
           <dd className="text-right">{position.held_qty}주</dd>
-          <dt className="text-zinc-500">평균 매수가</dt>
+          <dt className="text-muted">평균 매수가</dt>
           <dd className="text-right">{formatKRW(position.avg_cost && Math.round(position.avg_cost))}</dd>
           {open && (
             <>
-              <dt className="text-zinc-500">현재가</dt>
+              <dt className="text-muted">현재가</dt>
               <dd className="text-right">
                 {position.current_price === null ? "시세를 불러오지 못했어요" : formatKRW(position.current_price)}
               </dd>
-              <dt className="text-zinc-500">수익률</dt>
+              <dt className="text-muted">수익률</dt>
               <dd className={`text-right font-medium ${returnColor(position.return_pct)}`}>
                 {formatPct(position.return_pct)}
               </dd>
@@ -144,7 +144,7 @@ function Detail({ position, reload }: { position: PositionDetail; reload: () => 
           open && !reasonEdit ? (
             <button
               type="button"
-              className="text-sm text-zinc-500 underline"
+              className="text-sm text-muted underline"
               onClick={() => setReasonEdit({ types: reason?.types ?? [], memo: reason?.memo ?? "" })}
             >
               {reason ? "이유 고치기" : "이유 추가하기"}
@@ -165,14 +165,14 @@ function Detail({ position, reload }: { position: PositionDetail; reload: () => 
               }
             />
             <div className="flex gap-2">
-              <button type="button" onClick={saveReason} className="rounded-lg bg-zinc-900 px-4 py-2 text-sm text-white">
+              <button type="button" onClick={saveReason} className="rounded-sm bg-ink px-4 py-2 text-sm text-paper">
                 저장
               </button>
-              <button type="button" onClick={() => setReasonEdit(null)} className="rounded-lg border border-zinc-300 px-4 py-2 text-sm">
+              <button type="button" onClick={() => setReasonEdit(null)} className="rounded-sm border border-muted/50 px-4 py-2 text-sm">
                 취소
               </button>
             </div>
-            <p className="text-xs text-zinc-500">이전 이유는 기록으로 남고, 새 이유가 현재 이유가 돼요.</p>
+            <p className="text-xs text-muted">이전 이유는 기록으로 남고, 새 이유가 현재 이유가 돼요.</p>
           </div>
         ) : reason ? (
           <div className="flex items-center gap-2 text-sm">
@@ -180,7 +180,7 @@ function Detail({ position, reload }: { position: PositionDetail; reload: () => 
             <span>{reasonLine(reason.types, reason.memo)}</span>
           </div>
         ) : (
-          <p className="text-sm text-zinc-500">아직 적어 둔 이유가 없어요.</p>
+          <p className="text-sm text-muted">아직 적어 둔 이유가 없어요.</p>
         )}
       </Card>
 
@@ -190,7 +190,7 @@ function Detail({ position, reload }: { position: PositionDetail; reload: () => 
           open && !ruleEdit ? (
             <button
               type="button"
-              className="text-sm text-zinc-500 underline"
+              className="text-sm text-muted underline"
               onClick={() => setRuleEdit(fieldsFromRule(position.sell_rule))}
             >
               팔 조건 고치기
@@ -206,16 +206,16 @@ function Detail({ position, reload }: { position: PositionDetail; reload: () => 
               onChange={(p) => setRuleEdit({ ...ruleEdit, ...p })}
             />
             <div className="flex gap-2">
-              <button type="button" onClick={saveRule} className="rounded-lg bg-zinc-900 px-4 py-2 text-sm text-white">
+              <button type="button" onClick={saveRule} className="rounded-sm bg-ink px-4 py-2 text-sm text-paper">
                 저장
               </button>
-              <button type="button" onClick={() => setRuleEdit(null)} className="rounded-lg border border-zinc-300 px-4 py-2 text-sm">
+              <button type="button" onClick={() => setRuleEdit(null)} className="rounded-sm border border-muted/50 px-4 py-2 text-sm">
                 취소
               </button>
             </div>
           </div>
         ) : (
-          <ul className="list-disc pl-5 text-sm text-zinc-700">
+          <ul className="list-disc pl-5 text-sm text-ink">
             {describeSellRule(position.sell_rule).map((line) => (
               <li key={line}>{line}</li>
             ))}
@@ -224,7 +224,7 @@ function Detail({ position, reload }: { position: PositionDetail; reload: () => 
       </Card>
 
       <Card title="거래 내역">
-        <ul className="divide-y divide-zinc-100 text-sm">
+        <ul className="divide-y divide-rule text-sm">
           {position.trades.map((t, i) => (
             <li key={i} className="flex justify-between py-2">
               <span>
@@ -236,14 +236,14 @@ function Detail({ position, reload }: { position: PositionDetail; reload: () => 
             </li>
           ))}
         </ul>
-        <button type="button" onClick={() => void undoLast()} className="mt-2 text-sm text-zinc-500 underline">
+        <button type="button" onClick={() => void undoLast()} className="mt-2 text-sm text-muted underline">
           마지막 거래 취소
         </button>
       </Card>
 
       {open && (
-        <details key={position.trades.length} className="rounded-xl border border-zinc-200 p-4">
-          <summary className="cursor-pointer text-sm text-zinc-600">매도 기록 남기기</summary>
+        <details key={position.trades.length} className="rounded-sm border border-rule p-4">
+          <summary className="cursor-pointer text-sm text-muted">매도 기록 남기기</summary>
           <div className="mt-3">
             <SellForm
               positionId={position.id}
@@ -258,10 +258,10 @@ function Detail({ position, reload }: { position: PositionDetail; reload: () => 
         </details>
       )}
 
-      {notice && <p className="text-sm text-emerald-700">{notice}</p>}
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {notice && <p className="text-sm text-ink font-semibold">{notice}</p>}
+      {error && <p className="text-sm text-up">{error}</p>}
 
-      <button type="button" onClick={remove} className="self-start text-sm text-zinc-500 underline">
+      <button type="button" onClick={remove} className="self-start text-sm text-muted underline">
         이 종목 기록 삭제
       </button>
     </div>
@@ -275,8 +275,8 @@ function PositionPage() {
   return (
     <main className="mx-auto w-full max-w-xl flex-1 px-4 py-6">
       <AppHeader title="종목 상세" />
-      {loading && <p className="text-sm text-zinc-500">불러오는 중…</p>}
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {loading && <p className="text-sm text-muted">불러오는 중…</p>}
+      {error && <p className="text-sm text-up">{error}</p>}
       {data && <Detail position={data} reload={reload} />}
     </main>
   );

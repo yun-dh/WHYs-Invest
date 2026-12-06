@@ -27,6 +27,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
     };
   }, [router]);
 
-  if (!ready) return <p className="p-6 text-sm text-zinc-500">불러오는 중…</p>;
+  if (!ready) return <p className="p-6 text-sm text-muted">불러오는 중…</p>;
   return <>{children}</>;
 }

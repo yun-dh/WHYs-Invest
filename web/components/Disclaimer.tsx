@@ -5,9 +5,9 @@ export const DISCLAIMER_TEXT =
 
 export function Disclaimer() {
   return (
-    <footer className="fixed inset-x-0 bottom-0 border-t border-zinc-200 bg-white/95 px-4 py-2 text-center text-xs text-zinc-500 backdrop-blur">
+    <footer className="fixed inset-x-0 bottom-0 border-t border-rule bg-paper px-4 py-2 text-center text-xs text-muted">
       {DISCLAIMER_TEXT}{" "}
-      <Link href="/privacy" className="underline">
+      <Link href="/privacy" className="underline underline-offset-2">
         개인정보 처리방침
       </Link>
     </footer>

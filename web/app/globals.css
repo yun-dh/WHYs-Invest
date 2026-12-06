@@ -1,19 +1,59 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --paper: #f3f5f7;
+  --ink: #1d2433;
+  --muted: #5d6779;
+  --rule: #d5dae1;
+  --up: #c92f27;
+  --down: #2a56c4;
+  --marker: #f6e27a;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-rule: var(--rule);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-marker: var(--marker);
+  --font-sans: var(--font-plex), -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-serif: var(--font-noto-serif), "Apple Myungjo", "Batang", serif;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic",
-    system-ui, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+}
+
+::selection {
+  background: var(--marker);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* 공시가 건드린 이유 문장 전용 형광펜 */
+.marked {
+  background: linear-gradient(transparent 55%, var(--marker) 55%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .marked {
+    animation: mark-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+  }
+  @keyframes mark-in {
+    from {
+      background-size: 0% 100%;
+    }
+  }
 }

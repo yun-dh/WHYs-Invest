@@ -36,7 +36,7 @@ export function DisclosureCandidates({ code, selectedTitle, onSelect }: Props) {
 
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-sm font-medium text-zinc-700">혹시 이 공시 때문인가요? (선택)</h2>
+      <h2 className="text-sm font-medium text-ink">혹시 이 공시 때문인가요? (선택)</h2>
       <ul className="flex flex-col gap-2">
         {hits.map((hit) => {
           const selected = hit.title === selectedTitle;
@@ -46,12 +46,12 @@ export function DisclosureCandidates({ code, selectedTitle, onSelect }: Props) {
                 type="button"
                 aria-pressed={selected}
                 onClick={() => onSelect(selected ? "" : hit.title)}
-                className={`flex w-full flex-col rounded-lg border px-3 py-2 text-left text-sm ${
-                  selected ? "border-zinc-900 bg-zinc-50" : "border-zinc-300 hover:bg-zinc-50"
+                className={`flex w-full flex-col rounded-sm border px-3 py-2 text-left text-sm ${
+                  selected ? "border-ink bg-white" : "border-muted/50 hover:bg-white"
                 }`}
               >
                 <span>{hit.title}</span>
-                <span className="text-xs text-zinc-500">{formatDateKR(hit.date)}</span>
+                <span className="text-xs text-muted">{formatDateKR(hit.date)}</span>
               </button>
             </li>
           );

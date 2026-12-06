@@ -20,7 +20,7 @@ type Props = {
   ) => void;
 };
 
-const input = "w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm";
+const input = "w-full rounded-sm border border-muted/50 px-3 py-2 text-sm";
 
 export function SellRuleFields({
   targetPrice,
@@ -41,7 +41,7 @@ export function SellRuleFields({
         />
         산 이유가 약해지면 알려 주기
       </label>
-      <p className="-mt-2 text-xs text-zinc-500">
+      <p className="-mt-2 text-xs text-muted">
         설정은 지금 저장되고, 실제 알림은 다음 업데이트에서 연결돼요.
       </p>
 
@@ -55,7 +55,7 @@ export function SellRuleFields({
             className={input}
             aria-label="목표가"
           />
-          {errors.targetPrice && <p className="mt-1 text-xs text-red-600">{errors.targetPrice}</p>}
+          {errors.targetPrice && <p className="mt-1 text-xs text-up">{errors.targetPrice}</p>}
         </div>
         <div>
           <input
@@ -66,7 +66,7 @@ export function SellRuleFields({
             className={input}
             aria-label="손절가"
           />
-          {errors.stopPrice && <p className="mt-1 text-xs text-red-600">{errors.stopPrice}</p>}
+          {errors.stopPrice && <p className="mt-1 text-xs text-up">{errors.stopPrice}</p>}
         </div>
       </div>
 
@@ -90,12 +90,12 @@ export function SellRuleFields({
             value={chartParam}
             onChange={(e) => onChange({ chartParam: e.target.value })}
             placeholder="%"
-            className="w-24 rounded-lg border border-zinc-300 px-3 py-2 text-sm"
+            className="w-24 rounded-sm border border-muted/50 px-3 py-2 text-sm"
             aria-label="하락률(%)"
           />
         )}
       </div>
-      {errors.chartParam && <p className="text-xs text-red-600">{errors.chartParam}</p>}
+      {errors.chartParam && <p className="text-xs text-up">{errors.chartParam}</p>}
     </div>
   );
 }

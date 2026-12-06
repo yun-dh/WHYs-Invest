@@ -7,12 +7,15 @@ import { PositionCard } from "@/components/PositionCard";
 import { useApi } from "@/lib/useApi";
 import type { PositionListItem } from "@/lib/types";
 
+// 건드려진 종목을 위로 올린다. 같은 그룹 안에서는 API 순서를 그대로 둔다.
+const isFlagged = (i: PositionListItem) => i.reason_status === "review" || i.unread_alerts > 0;
+
 function Holdings() {
   const { data, error, loading } = useApi<PositionListItem[]>("/positions");
 
   return (
     <main className="mx-auto w-full max-w-xl flex-1 px-4 py-6">
-      <AppHeader title="보유 종목" />
+      <AppHeader />
       {loading && <p className="text-sm text-muted">불러오는 중…</p>}
       {error && <p className="text-sm text-up">{error}</p>}
       {data && data.length === 0 && (
@@ -24,8 +27,10 @@ function Holdings() {
         </p>
       )}
       {data && data.length > 0 && (
-        <ul className="border-t border-rule">
-          {data.map((item) => (
+        <ul className="flex flex-col gap-2">
+          {[...data]
+            .sort((a, b) => Number(isFlagged(b)) - Number(isFlagged(a)))
+            .map((item) => (
             <li key={item.id}>
               <PositionCard item={item} />
             </li>

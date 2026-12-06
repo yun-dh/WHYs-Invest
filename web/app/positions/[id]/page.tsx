@@ -274,7 +274,7 @@ function PositionPage() {
 
   return (
     <main className="mx-auto w-full max-w-xl flex-1 px-4 py-6">
-      <AppHeader title="종목 상세" />
+      <AppHeader />
       {loading && <p className="text-sm text-muted">불러오는 중…</p>}
       {error && <p className="text-sm text-up">{error}</p>}
       {data && <Detail position={data} reload={reload} />}

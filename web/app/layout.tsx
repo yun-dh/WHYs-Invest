@@ -7,7 +7,7 @@ const plex = IBM_Plex_Sans_KR({ weight: ["400", "600"], variable: "--font-plex",
 const notoSerif = Noto_Serif_KR({ weight: ["400", "600"], variable: "--font-noto-serif", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "WHYs",
+  title: "WHYs Invest",
   description: "산 이유를 기록하고, 이유가 흔들릴 때 알려 주는 투자 사후관리",
   manifest: "/manifest.webmanifest",
 };

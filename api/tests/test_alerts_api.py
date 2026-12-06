@@ -150,3 +150,11 @@ def test_unread_count_includes_disclosure_alerts(client, auth_as, session, data)
     session.commit()
     auth_as("user-1")
     assert client.get("/alerts/unread-count").json() == {"count": 3}
+
+
+def test_position_list_counts_only_own_unread_alerts(client, auth_as, data, session):
+    auth_as("user-1")
+    assert client.get("/positions").json()[0]["unread_alerts"] == 2
+    session.get(Alert, data["older"]).read_at = datetime(2026, 12, 5, tzinfo=UTC)
+    session.commit()
+    assert client.get("/positions").json()[0]["unread_alerts"] == 1

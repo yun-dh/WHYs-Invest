@@ -64,6 +64,7 @@ export type PositionListItem = {
   reason_memo: string | null;
   reason_status: "keep" | "review" | null;
   has_sell_rule: boolean;
+  unread_alerts: number;
 };
 
 export type ReviewSummary = {

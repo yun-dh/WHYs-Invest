@@ -13,11 +13,13 @@ export function returnColor(pct: number | null): string {
 export function PositionCard({ item }: { item: PositionListItem }) {
   const hasReason = item.reason_types.length > 0;
   const badge = reasonBadge(item.reason_status, hasReason);
+  // 읽지 않은 알림이 있으면 형광펜: 이 종목에 건드려진 사실이 있다는 표시.
+  const flagged = item.reason_status === "review" || item.unread_alerts > 0;
 
   return (
     <Link
       href={`/positions/${item.id}`}
-      className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 border-b border-rule py-4"
+      className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-sm border border-rule bg-white px-4 py-3"
     >
       <div className="font-semibold">
         {item.stock_name} <span className="text-xs font-normal text-muted">{item.stock_code}</span>
@@ -25,9 +27,9 @@ export function PositionCard({ item }: { item: PositionListItem }) {
       <div className={`text-right font-semibold ${returnColor(item.return_pct)}`}>
         {formatPct(item.return_pct)}
       </div>
-      <p className="font-serif text-[15px] leading-relaxed">
+      <p className="line-clamp-2 font-serif text-[15px] leading-relaxed">
         {hasReason ? (
-          <span className={item.reason_status === "review" ? "marked" : undefined}>
+          <span className={flagged ? "marked" : undefined}>
             {reasonLine(item.reason_types, item.reason_memo)}
           </span>
         ) : (
@@ -40,6 +42,7 @@ export function PositionCard({ item }: { item: PositionListItem }) {
       <div className="col-span-2 text-xs text-muted">
         {item.held_qty}주 · 평균 {formatKRW(item.avg_cost && Math.round(item.avg_cost))}
         {hasReason && badge.tone === "warn" && " · 다시 볼 필요"}
+        {item.unread_alerts > 0 && ` · 새 알림 ${item.unread_alerts}건`}
       </div>
     </Link>
   );

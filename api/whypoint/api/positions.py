@@ -2,7 +2,7 @@ import logging
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from whypoint.api.deps import (
@@ -21,7 +21,7 @@ from whypoint.holdings.service import (
     trade_rows,
     undo_last_trade,
 )
-from whypoint.models import Position
+from whypoint.models import Alert, Position
 from whypoint.reasons.service import add_reason_version, set_sell_rule
 from whypoint.schemas import (
     BuyIn,
@@ -88,6 +88,18 @@ def list_positions(
         safe_prices(prices, sorted({p.stock_code for p in positions})) if status == "open" else {}
     )
 
+    unread = dict(
+        session.execute(
+            select(Alert.position_id, func.count())
+            .where(
+                Alert.user_id == user.id,
+                Alert.read_at.is_(None),
+                Alert.position_id.in_([p.id for p in positions]),
+            )
+            .group_by(Alert.position_id)
+        ).all()
+    )
+
     items = []
     for position in positions:
         rows = trade_rows(position)
@@ -108,6 +120,7 @@ def list_positions(
                 reason_memo=latest.memo if latest else None,
                 reason_status=latest.status if latest else None,
                 has_sell_rule=position.sell_rule is not None,
+                unread_alerts=unread.get(position.id, 0),
             )
         )
     return items

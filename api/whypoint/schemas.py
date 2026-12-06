@@ -115,6 +115,7 @@ class PositionListItem(BaseModel):
     reason_memo: str | None
     reason_status: str | None
     has_sell_rule: bool
+    unread_alerts: int = 0
 
 
 class AlertOut(BaseModel):

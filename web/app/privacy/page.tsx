@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-export const metadata: Metadata = { title: "개인정보 처리방침 · WHYs" };
+export const metadata: Metadata = { title: "개인정보 처리방침 · WHYs Invest" };
 
 const EFFECTIVE_DATE = "2026-12-06";
 

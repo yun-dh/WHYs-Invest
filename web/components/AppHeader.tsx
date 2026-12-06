@@ -12,15 +12,15 @@ const NAV = [
   { href: "/alerts", label: "알림" },
 ] as const;
 
-export function AppHeader({ title }: { title: string }) {
+export function AppHeader() {
   // A failed count just hides the badge; the link still works.
   const unread = useApi<{ count: number }>("/alerts/unread-count").data?.count ?? 0;
   const path = usePathname();
 
   return (
-    <header className="mb-6">
+    <header className="mb-5">
       <div className="flex items-baseline justify-between">
-        <span className="text-lg font-semibold tracking-tight">WHYs</span>
+        <span className="text-2xl font-semibold tracking-tight">WHYs Invest</span>
         <button
           type="button"
           onClick={() => void getSupabase().auth.signOut()}
@@ -51,7 +51,6 @@ export function AppHeader({ title }: { title: string }) {
           );
         })}
       </nav>
-      <h1 className="mt-6 text-sm text-muted">{title}</h1>
     </header>
   );
 }

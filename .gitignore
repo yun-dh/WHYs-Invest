@@ -19,3 +19,4 @@ eval/data/items.jsonl
 # Local tooling
 .superpowers/
 .DS_Store
+eval/data/review.md

@@ -21,11 +21,22 @@
 
 러너는 `reviewed == true`, `human_label`이 있고, 요청한 split과 일치하는 행만 씁니다. 사람이 직접 확인해 `human_label`을 채우고 `reviewed`를 `true`로 바꾼 행만 점수에 들어갑니다. 정답은 `human_label`이고 `draft_label`은 참고용 초안입니다.
 
+## 검수 도구 (review.py)
+
+```
+api/.venv/bin/python eval/review.py make            # eval/data/review.md 생성 (초안 라벨은 숨김)
+api/.venv/bin/python eval/review.py apply           # 채운 label을 human_label로 합치고 reviewed=true
+```
+
+`make`는 `reviewed`가 아닌 행만 시트로 만들며 `--split dev|test`로 나눌 수 있습니다. 시트의 각 `label:` 뒤에 `support`/`weaken`/`unrelated`를 적고 저장하세요. 비워 둔 항목은 반영되지 않고, 잘못된 값이나 알 수 없는 id가 하나라도 있으면 아무것도 쓰지 않고 실패합니다. `apply`는 여러 번 돌려도 이미 검수한 행을 덮어쓰지 않으며, 끝에 draft와 human의 불일치율(결과 보고에 적을 값)을 출력합니다. 시트(`review.md`)는 로컬 파일이라 커밋하지 않습니다.
+
 ## 공시 내보내기 (items.jsonl)
 
 ```
 DATABASE_URL=<연결 문자열> DART_API_KEY=<직접 입력> api/.venv/bin/python eval/export_items.py [--out eval/data/items.jsonl] [--limit N]
 ```
+
+여러 종목의 공시를 한꺼번에 모으려면 `--codes 005930,000660,... [--per-stock 15] [--days 365]`를 씁니다. DB의 `news_items` 대신 DART 목록에서 정보성 공시(규칙상 중요한 유형 우선, 임원 소유상황·대량보유 등 정형 서류 제외)를 종목별로 골라 `id`가 접수번호인 행으로 씁니다.
 
 `news_items`를 최신 접수일 순으로 읽어 `{id, stock_code, title, body}`를 한 줄씩 씁니다. 저장된 `body_text`가 있으면 쓰고, 없으면 DART에서 가져오며 `doc_max_chars`로 자릅니다. DB는 읽기만 하고(본문을 되써 넣지 않음) 키는 출력하지 않습니다. 본문을 못 구한 공시는 건너뛰고 건수를 stderr에 적습니다. 키가 없으면 안내 메시지와 종료 코드 1입니다.
 `items.jsonl`은 실제 공시 본문이 든 **로컬 작업 파일**이므로 커밋하지 마세요(루트 `.gitignore`가 막지만 `git add -f`는 막지 못합니다). 이 파일은 라벨이 없어 러너가 건너뜁니다.

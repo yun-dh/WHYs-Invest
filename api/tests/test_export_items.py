@@ -98,3 +98,39 @@ def test_database_unchanged_and_parent_dir_created(session, tmp_path):
     session.expire_all()
     assert session.scalars(select(NewsItem)).one().body_text is None
     assert not session.dirty and not session.new
+
+
+def test_universe_picks_informative_titles_important_first(session, tmp_path):
+    from whypoint.judge.export import export_universe
+    from whypoint.models import Stock
+    from whypoint.sources.dart import Disclosure
+
+    session.add(Stock(code="005930", name="삼성전자", market="KOSPI", dart_corp_code="C1"))
+    session.add(Stock(code="000660", name="SK하이닉스", market="KOSPI", dart_corp_code=None))
+    session.commit()
+
+    def d(n, title, day):
+        return Disclosure(f"R{n}", title, date(2026, 6, day), f"u{n}")
+
+    dart = FakeDart(
+        by_corp={
+            "C1": [
+                d(1, "임원ㆍ주요주주특정증권등소유상황보고서", 1),
+                d(2, "영업(잠정)실적(공정공시)", 2),
+                d(3, "단일판매ㆍ공급계약해지", 3),
+                d(4, "[기재정정]단일판매ㆍ공급계약체결", 4),
+            ]
+        },
+        documents={"R2": "실적 본문", "R3": "해지 본문"},  # R4 has no body
+    )
+    out = tmp_path / "u.jsonl"
+
+    n = export_universe(
+        session, dart, ["005930", "000660"], date(2026, 1, 1), date(2026, 12, 1), out, 2, 100
+    )
+
+    rows = _rows(out)
+    assert n == 2
+    assert [r["id"] for r in rows] == ["R3", "R2"]  # important first; noise R1 never fetched
+    assert "R1" not in dart.document_calls
+    assert {tuple(r) for r in rows} == {("id", "stock_code", "title", "body")}

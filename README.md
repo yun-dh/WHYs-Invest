@@ -52,6 +52,7 @@
 - LLM 단계의 상한: 연속 3회 실패 시 중단, 인증 오류(401/403)는 즉시 중단, 실행당 호출 200회와 시작 후 8분이 넘으면 새 호출을 하지 않습니다. 중단돼도 그때까지 성공한 결과는 커밋됩니다. 중단 사유는 로그의 `llm_stopped`에 남습니다(`auth`, `consecutive_failures`, `call_cap`, `deadline`)
 - 이유 카드의 `ai_summary`·`keywords`·`weaken_conditions`는 API 응답에 내보내지 않습니다(shadow mode). `judgments.raw_output`은 모델이 낸 원문이 아니라 파싱한 dict를 다시 직렬화한 JSON입니다
 - **`OPENAI_API_KEY`**(또는 `LLM_PROVIDER=anthropic`일 때 `ANTHROPIC_API_KEY`): GitHub Actions Secrets에 직접 추가합니다. 공급자는 Variables의 `LLM_PROVIDER`(`openai`|`anthropic`, 기본 anthropic)로 고르고, 모델은 Variables의 `JUDGE_MODEL`로 정합니다(채팅·이슈·커밋에 붙여 넣지 않음). 없으면 이유 구조화와 판정 단계만 건너뛰고 워크플로는 실패하지 않습니다. 이 단계가 켜지면 **사용자가 적은 산 이유 메모와 공시 본문이 선택한 공급자(OpenAI 또는 Anthropic) API로 전송됩니다**
+- **`WEAKEN_ALERTS_SINCE`**(Variables, 선택): 산 이유가 약해졌다는 알림(`reason_weaken`)을 켜는 스위치입니다. 오프셋이 있는 ISO 시각(예: `2026-12-12T00:00:00+09:00`)을 넣으면 그 시각 이후에 만들어진 판정만 알림이 됩니다. 비어 있으면 꺼지며, 끄면 새 알림만 멈추고 이미 만든 알림은 그대로 남습니다
 - 평가 절차 (자세한 형식은 [eval/README.md](eval/README.md)):
   1. `api/.venv/bin/python eval/export_items.py`로 수집된 공시를 `eval/data/items.jsonl`로 내보냅니다(`DATABASE_URL`, `DART_API_KEY`를 셸에서 export해야 합니다. `.env`는 현재 디렉터리 것만 읽히므로 저장소 루트에서 실행하면 `api/.env`는 적용되지 않고, `api/`에서 실행할 때만 적용됩니다. DB는 읽기만 합니다). 이 파일은 실제 공시 본문이 든 로컬 작업 파일이라 **커밋하지 않습니다**(루트 `.gitignore`에 규칙이 있음)
   2. Claude Code 세션이 `items.jsonl`을 읽고 `draft_label`/`draft_quote` 초안과 합성 이유 카드를 만들어 `eval/data/*.jsonl`에 씁니다(API 호출 없음)

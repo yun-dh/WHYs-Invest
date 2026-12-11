@@ -1,5 +1,5 @@
 import logging
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
 import anthropic
@@ -482,6 +482,7 @@ def test_main_wires_llm_only_with_key(engine, monkeypatch, caplog):
         llm_provider="anthropic",
         judge_model="m",
         doc_max_chars=123,
+        weaken_alerts_since=None,
     )
     monkeypatch.setattr(run_module, "get_settings", lambda: settings)
     monkeypatch.setattr(run_module, "make_engine", lambda url: engine)
@@ -496,7 +497,7 @@ def test_main_wires_llm_only_with_key(engine, monkeypatch, caplog):
     settings.anthropic_api_key = "sk-ant-x"
     assert run_module.main(["evening"]) == 0
     assert seen["llm"] is not None
-    assert seen["kwargs"] == {"judge_model": "m", "doc_max_chars": 123}
+    assert seen["kwargs"] == {"judge_model": "m", "doc_max_chars": 123, "weaken_since": None}
 
     settings.llm_provider = "openai"  # an Anthropic key alone must not enable the OpenAI provider
     assert run_module.main(["evening"]) == 0
@@ -504,6 +505,70 @@ def test_main_wires_llm_only_with_key(engine, monkeypatch, caplog):
     settings.openai_api_key = "sk-x"
     assert run_module.main(["evening"]) == 0
     assert seen["llm"] is not None
+
+
+HOUR_AGO = datetime.now(UTC) - timedelta(hours=1)
+
+
+def weaken_alerts(session):
+    return session.query(Alert).filter(Alert.kind == "reason_weaken").count()
+
+
+def test_weaken_step_creates_alert_when_switched_on(session):
+    holder_with_reason(session)
+    result = run_pipeline(
+        session,
+        "morning",
+        FakeBars({}),
+        TODAY,
+        judge_dart(),
+        llm=llm_responses(),
+        weaken_since=HOUR_AGO,
+    )
+    assert result.weaken_alerts == 1
+    assert weaken_alerts(session) == 1
+
+
+def test_weaken_step_off_by_default(session):
+    holder_with_reason(session)
+    result = run_pipeline(
+        session, "morning", FakeBars({}), TODAY, judge_dart(), llm=llm_responses()
+    )
+    assert result.weaken_alerts == 0
+    assert weaken_alerts(session) == 0
+
+
+def test_weaken_step_runs_after_llm_step_failure(session):
+    holder_with_reason(session)
+    run_pipeline(session, "morning", FakeBars({}), TODAY, judge_dart(), llm=llm_responses())
+    assert session.query(Judgment).count() == 1
+    llm = FakeLlm(lambda call: RuntimeError("sk-ant-SECRET"))
+    result = run_pipeline(
+        session, "morning", FakeBars({}), TODAY, judge_dart(), llm=llm, weaken_since=HOUR_AGO
+    )
+    assert result.weaken_alerts == 1
+
+
+def test_main_passes_parsed_switch(engine, monkeypatch, caplog):
+    holder_with_reason(Session(engine))
+    settings = SimpleNamespace(
+        database_url="sqlite://",
+        dart_api_key=None,
+        anthropic_api_key=None,
+        openai_api_key=None,
+        llm_provider="anthropic",
+        judge_model="m",
+        doc_max_chars=123,
+        weaken_alerts_since="garbage",
+    )
+    monkeypatch.setattr(run_module, "get_settings", lambda: settings)
+    monkeypatch.setattr(run_module, "make_engine", lambda url: engine)
+    caplog.set_level(logging.INFO)
+    assert run_module.main(["evening"]) == 0
+    assert "WEAKEN_ALERTS_SINCE invalid" in caplog.text
+    assert "weaken_alerts=0" in caplog.text
+    with Session(engine) as fresh:
+        assert weaken_alerts(fresh) == 0
 
 
 def test_configure_logging_mutes_all_http_loggers():

@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from whypoint.alerts.rules import RuleSpec, evaluate
+from whypoint.alerts.weaken import create_weaken_alerts, parse_since
 from whypoint.core.config import get_settings
 from whypoint.core.db import make_engine
 from whypoint.disclosures.rules import important_label
@@ -60,6 +61,7 @@ class RunResult:
     judge_failed: int = 0  # judging only; reason-structuring failures are enrich_failed
     llm_stopped: str | None = None  # why the LLM step stopped early (see LlmBudget), else None
     llm_skipped: bool = False
+    weaken_alerts: int = 0
 
 
 def _alerts_for(session: Session, position: Position, history: list[Bar], as_of: date) -> int:
@@ -185,6 +187,7 @@ def run_pipeline(
     llm_max_calls: int = MAX_LLM_CALLS,
     llm_deadline_s: float = LLM_DEADLINE_S,
     clock: Callable[[], float] = time.monotonic,
+    weaken_since: datetime | None = None,
 ) -> RunResult:
     """Both modes snapshot each held stock's latest bar; morning also judges the last
     CATCH_UP_DAYS bars before `today` (today's bar may still be moving, so it is never judged)."""
@@ -273,6 +276,16 @@ def run_pipeline(
         # Type name only: an unmapped SDK error's message could carry key material.
         session.rollback()
         logger.warning("llm step aborted: %s", type(e).__name__)
+
+    if weaken_since is not None:
+        try:
+            result.weaken_alerts = create_weaken_alerts(session, weaken_since)
+            session.commit()
+        except Exception as e:
+            # Type name only: the message of an unknown exception could carry secrets.
+            session.rollback()
+            result.weaken_alerts = 0
+            logger.warning("weaken alert step aborted: %s", type(e).__name__)
     return result
 
 
@@ -310,12 +323,13 @@ def main(argv: list[str] | None = None) -> int:
             llm=llm,
             judge_model=get_settings().judge_model,
             doc_max_chars=get_settings().doc_max_chars,
+            weaken_since=parse_since(settings.weaken_alerts_since),
         )
     logger.info(
         "mode=%s today=%s snapshots=%d alerts=%d failed_codes=%s "
         "disclosures=%d disclosure_alerts=%d dart_skipped=%s dart_failed=%s "
         "enriched=%d enrich_failed=%d judged=%d judge_candidates=%d judge_body_missing=%d "
-        "judge_failed=%d llm_stopped=%s llm_skipped=%s",
+        "judge_failed=%d llm_stopped=%s llm_skipped=%s weaken_alerts=%d",
         args[0],
         today,
         result.snapshots,
@@ -333,6 +347,7 @@ def main(argv: list[str] | None = None) -> int:
         result.judge_failed,
         result.llm_stopped,
         result.llm_skipped,
+        result.weaken_alerts,
     )
     return 0
 

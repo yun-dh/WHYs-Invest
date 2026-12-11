@@ -4,7 +4,9 @@ name: pipeline
 # It also collects held stocks' DART disclosures and alerts on important ones; without the
 # optional DART_API_KEY secret the disclosure step is skipped and the rest still runs.
 # With the optional ANTHROPIC_API_KEY secret (and DART) it also runs shadow-mode LLM judging of
-# disclosures against recorded reasons: results are stored only, no alerts are created.
+# disclosures against recorded reasons: results are stored only. Only when the repo variable
+# WEAKEN_ALERTS_SINCE (ISO time with offset) is set do judgments made after it create
+# reason_weaken alerts; empty = off.
 # Times are UTC: 07:37 UTC = 16:37 KST, 23:07 UTC = 08:07 KST next day.
 # Minutes are off the hour on purpose: GitHub delays or drops scheduled runs at :00 under load.
 # GitHub may start scheduled runs late; the pipeline is idempotent, so a late or repeated run is safe.
@@ -55,4 +57,5 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
           JUDGE_MODEL: ${{ vars.JUDGE_MODEL }}
+          WEAKEN_ALERTS_SINCE: ${{ vars.WEAKEN_ALERTS_SINCE }}
         run: python -m whypoint.pipeline.run "$MODE"

@@ -1,0 +1,36 @@
+name: eval
+
+# Manual only: scores the deployed judge model (vars.JUDGE_MODEL via vars.LLM_PROVIDER) on the
+# labeled eval set in eval/data. Each run spends API credit (one judge call per usable row).
+# The test split is for the 3b decision only and must be run once; see eval/README.md.
+on:
+  workflow_dispatch:
+    inputs:
+      split:
+        description: "dev (iterate) or test (3b decision, run once)"
+        required: true
+        default: dev
+        type: choice
+        options:
+          - dev
+          - test
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: api/pyproject.toml
+      - run: pip install ./api
+      - name: Run eval (${{ inputs.split }})
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
+          JUDGE_MODEL: ${{ vars.JUDGE_MODEL }}
+        run: python eval/run_eval.py --split "${{ inputs.split }}" --model "$JUDGE_MODEL"

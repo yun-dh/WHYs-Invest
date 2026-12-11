@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alertMessage, isDartUrl } from "./alertText";
+import { alertMessage, isDartUrl, weakenResponseText } from "./alertText";
 import type { AlertItem } from "./types";
 
 const base: AlertItem = {
@@ -21,6 +21,8 @@ const base: AlertItem = {
   reason_memo: null,
   created_at: "2026-12-04T00:00:00Z",
   read_at: null,
+  quote: null,
+  user_action: null,
 };
 
 const disclosure: AlertItem = {
@@ -106,6 +108,18 @@ describe("alertMessage", () => {
     expect(alertMessage({ ...base, kind: "chart", preset: "drop_pct", threshold: null })).toBe(
       "2026년 12월 3일 알림",
     );
+  });
+});
+
+describe("reason_weaken", () => {
+  it("is worded like a disclosure", () => {
+    expect(alertMessage({ ...disclosure, kind: "reason_weaken" })).toBe("2026년 12월 3일 공시: 유상증자결정");
+  });
+  it("words the user's response", () => {
+    expect(weakenResponseText("keep")).toBe("유지함");
+    expect(weakenResponseText("edit_reason")).toBe("이유를 고침");
+    expect(weakenResponseText("edit_rule")).toBe("팔 조건을 고침");
+    expect(weakenResponseText(null)).toBeNull();
   });
 });
 

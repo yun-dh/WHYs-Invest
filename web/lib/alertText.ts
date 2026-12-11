@@ -17,7 +17,7 @@ export function isDartUrl(url: string | null): url is string {
 export function alertMessage(a: AlertItem): string {
   const day = formatDateKR(a.trade_date);
 
-  if (a.kind === "disclosure") {
+  if (a.kind === "disclosure" || a.kind === "reason_weaken") {
     return a.title === null ? `${day} 중요 공시` : `${day} 공시: ${a.title}`;
   }
 
@@ -40,4 +40,12 @@ export function alertMessage(a: AlertItem): string {
     return `${close} · ${MA_DAYS[a.preset]}일 이동평균 ${level} 아래`;
   }
   return `${close} · 평균 매수가 대비 하락 기준 ${level} 이하`;
+}
+
+/** The user's recorded response to a reason-weaken alert, or null while it is unanswered. */
+export function weakenResponseText(action: AlertItem["user_action"]): string | null {
+  if (action === "keep") return "유지함";
+  if (action === "edit_reason") return "이유를 고침";
+  if (action === "edit_rule") return "팔 조건을 고침";
+  return null;
 }

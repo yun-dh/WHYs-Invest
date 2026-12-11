@@ -538,14 +538,27 @@ def test_weaken_step_off_by_default(session):
     assert weaken_alerts(session) == 0
 
 
-def test_weaken_step_runs_after_llm_step_failure(session):
+def test_weaken_step_runs_after_llm_step_failure(session, monkeypatch, caplog):
     holder_with_reason(session)
     run_pipeline(session, "morning", FakeBars({}), TODAY, judge_dart(), llm=llm_responses())
     assert session.query(Judgment).count() == 1
-    llm = FakeLlm(lambda call: RuntimeError("sk-ant-SECRET"))
+    called = []
+
+    def boom(*args, **kwargs):
+        called.append(1)
+        raise RuntimeError("sk-ant-SECRET")
+
+    monkeypatch.setattr(run_module, "judge_pending", boom)
     result = run_pipeline(
-        session, "morning", FakeBars({}), TODAY, judge_dart(), llm=llm, weaken_since=HOUR_AGO
+        session,
+        "morning",
+        FakeBars({}),
+        TODAY,
+        judge_dart(),
+        llm=llm_responses(),
+        weaken_since=HOUR_AGO,
     )
+    assert called and "llm step aborted: RuntimeError" in caplog.text
     assert result.weaken_alerts == 1
 
 

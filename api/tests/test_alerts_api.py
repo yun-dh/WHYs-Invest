@@ -234,3 +234,12 @@ def test_alert_out_has_quote_and_user_action(client, auth_as, session, data):
     for a in body:
         assert not {"judgment_id", "confidence", "rationale"} & a.keys()
     assert next(a for a in body if a["kind"] == "chart")["quote"] is None
+
+
+def test_alert_out_position_open_flag(client, auth_as, session, data):
+    _weaken_alert(session)
+    auth_as("user-1")
+    assert all(a["position_open"] is True for a in client.get("/alerts").json())
+    session.query(Position).filter_by(user_id="user-1").one().status = "closed"
+    session.commit()
+    assert all(a["position_open"] is False for a in client.get("/alerts").json())

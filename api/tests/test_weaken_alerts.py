@@ -227,6 +227,9 @@ def test_needs_review(session):
     a.user_action = "keep"
     assert needs_review(p) is False
     assert needs_review(_position(session, user="u2", versions=0)) is False
+    a.user_action = None
+    p.status = "closed"
+    assert needs_review(p) is False  # sold: nothing left to edit
 
 
 def test_record_response_sets_only_unresponded(session):
@@ -244,8 +247,15 @@ def test_record_response_sets_only_unresponded(session):
     )
     session.add(price)
     session.flush()
+    already_read = datetime(2026, 12, 1, tzinfo=UTC)
+    done.read_at = already_read
+    session.flush()
     assert record_weaken_response(session, p.id, "edit_rule") == 1
+    session.refresh(pending)
+    session.refresh(done)
     assert pending.user_action == "edit_rule"
+    assert pending.read_at is not None
+    assert done.read_at.replace(tzinfo=UTC) == already_read
     assert done.user_action == "keep"
     assert price.user_action is None
 

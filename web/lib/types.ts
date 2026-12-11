@@ -102,4 +102,5 @@ export type AlertItem = {
   read_at: string | null;
   quote: string | null;
   user_action: "keep" | "edit_reason" | "edit_rule" | null;
+  position_open: boolean;
 };

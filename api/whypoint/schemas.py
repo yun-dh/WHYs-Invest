@@ -135,6 +135,7 @@ class AlertOut(BaseModel):
     label: str | None = None
     quote: str | None = None
     user_action: str | None = None
+    position_open: bool
     reason_types: list[str]
     reason_memo: str | None
     created_at: datetime

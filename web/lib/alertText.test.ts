@@ -23,6 +23,7 @@ const base: AlertItem = {
   read_at: null,
   quote: null,
   user_action: null,
+  position_open: true,
 };
 
 const disclosure: AlertItem = {

@@ -77,12 +77,16 @@ function AlertRow({ alert, reload }: { alert: AlertItem; reload: () => void }) {
             <button type="button" disabled={busy} onClick={() => void keep()} className={`${btn} bg-ink text-paper`}>
               이유 유지
             </button>
-            <button type="button" disabled={busy} onClick={() => void open("?edit=reason")} className={btn}>
-              이유 고치기
-            </button>
-            <button type="button" disabled={busy} onClick={() => void open("?edit=sell-rule")} className={btn}>
-              팔 조건 고치기
-            </button>
+            {alert.position_open && (
+              <>
+                <button type="button" disabled={busy} onClick={() => void open("?edit=reason")} className={btn}>
+                  이유 고치기
+                </button>
+                <button type="button" disabled={busy} onClick={() => void open("?edit=sell-rule")} className={btn}>
+                  팔 조건 고치기
+                </button>
+              </>
+            )}
           </div>
         )}
         {failed && <p className="mt-1 text-xs text-up">저장하지 못했어요. 다시 시도해 주세요.</p>}

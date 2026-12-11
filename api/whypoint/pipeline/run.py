@@ -133,7 +133,8 @@ def _collect_disclosures(
         position_ids = [p.id for p in by_code[code]]
         rows = session.execute(
             select(Alert.position_id, Alert.basis, Alert.trade_date).where(
-                Alert.kind == "disclosure", Alert.position_id.in_(position_ids)
+                Alert.kind.in_(("disclosure", "reason_weaken")),
+                Alert.position_id.in_(position_ids),
             )
         )
         seen_alerts.update((pid, basis, d) for pid, basis, d in rows)

@@ -1,7 +1,7 @@
 import logging
 from datetime import UTC, datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from whypoint.disclosures.rules import important_label
@@ -89,7 +89,7 @@ def create_weaken_alerts(session: Session, since: datetime) -> int:
 
 
 def needs_review(position: Position) -> bool:
-    if not position.reason_cards:
+    if position.status != "open" or not position.reason_cards:
         return False
     latest = position.reason_cards[-1]
     return any(
@@ -108,6 +108,6 @@ def record_weaken_response(session: Session, position_id: str, action: str) -> i
             Alert.kind == WEAKEN_KIND,
             Alert.user_action.is_(None),
         )
-        .values(user_action=action)
+        .values(user_action=action, read_at=func.coalesce(Alert.read_at, datetime.now(UTC)))
     )
     return result.rowcount

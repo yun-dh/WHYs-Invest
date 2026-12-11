@@ -36,6 +36,7 @@ def _out(alert: Alert) -> AlertOut:
         label=payload.get("label"),
         quote=payload.get("quote"),
         user_action=alert.user_action,
+        position_open=position.status == "open",
         reason_types=reason.types if reason else [],
         reason_memo=reason.memo if reason else None,
         created_at=alert.created_at,

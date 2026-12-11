@@ -562,6 +562,23 @@ def test_weaken_step_runs_after_llm_step_failure(session, monkeypatch, caplog):
     assert result.weaken_alerts == 1
 
 
+def test_rerun_after_conversion_keeps_one_card_per_disclosure(session):
+    p = holder_with_reason(session)
+    for _ in range(2):
+        run_pipeline(
+            session,
+            "morning",
+            FakeBars({}),
+            TODAY,
+            judge_dart(),
+            llm=llm_responses(),
+            weaken_since=HOUR_AGO,
+        )
+    session.expire_all()
+    rows = session.query(Alert).filter(Alert.position_id == p.id).all()
+    assert [(a.basis, a.kind) for a in rows] == [("1", "reason_weaken")]
+
+
 def test_main_passes_parsed_switch(engine, monkeypatch, caplog):
     holder_with_reason(Session(engine))
     settings = SimpleNamespace(

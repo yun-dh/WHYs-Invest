@@ -15,7 +15,7 @@
 ## dev / test 분할
 
 - `dev`: 프롬프트와 임계값을 고치며 반복해서 돌리는 세트.
-- `test`: 3b 진행 여부를 결정할 때 단 한 번만 돌립니다. 통과 기준은 test 실행 전에 **weaken precision ≥ 0.8**로 확정했습니다(2026-12-11). `--split test`는 경고를 출력합니다. test 결과를 보고 프롬프트를 고치면 오염입니다.
+- `test`: 3b 진행 여부를 결정할 때 단 한 번만 돌립니다. 통과 기준은 test 실행 전에 **weaken precision ≥ 0.8**로 확정했습니다(2026-12-11). 결과(gpt-6-luna, 2026-12-11, 합의 정답 27건): weaken precision 1.0(후보 8/8), recall 1.0, macro F1 1.0으로 기준을 통과했습니다. 다만 후보가 8건뿐이라 95% 신뢰구간(Wilson) 하한은 약 0.68입니다. `--split test`는 경고를 출력합니다. test 결과를 보고 프롬프트를 고치면 오염입니다.
 
 ## reviewed / human_label
 

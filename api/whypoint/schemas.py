@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
@@ -133,10 +133,16 @@ class AlertOut(BaseModel):
     title: str | None = None
     url: str | None = None
     label: str | None = None
+    quote: str | None = None
+    user_action: str | None = None
     reason_types: list[str]
     reason_memo: str | None
     created_at: datetime
     read_at: datetime | None
+
+
+class AlertActionIn(BaseModel):
+    action: Literal["keep"]
 
 
 class UnreadCountOut(BaseModel):

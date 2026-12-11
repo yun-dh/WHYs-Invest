@@ -1,13 +1,14 @@
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from whypoint.alerts.weaken import WEAKEN_KIND
 from whypoint.api.deps import CurrentUser, get_current_user, get_session
 from whypoint.holdings.service import NotFound
 from whypoint.models import Alert
-from whypoint.schemas import AlertOut, UnreadCountOut
+from whypoint.schemas import AlertActionIn, AlertOut, UnreadCountOut
 
 router = APIRouter(prefix="/alerts", tags=["alerts"])
 
@@ -33,6 +34,8 @@ def _out(alert: Alert) -> AlertOut:
         title=payload.get("title"),
         url=payload.get("url"),
         label=payload.get("label"),
+        quote=payload.get("quote"),
+        user_action=alert.user_action,
         reason_types=reason.types if reason else [],
         reason_memo=reason.memo if reason else None,
         created_at=alert.created_at,
@@ -59,9 +62,9 @@ def unread_count(
     user: CurrentUser = Depends(get_current_user), session: Session = Depends(get_session)
 ) -> UnreadCountOut:
     count = session.scalar(
-        select(func.count()).select_from(Alert).where(
-            Alert.user_id == user.id, Alert.read_at.is_(None)
-        )
+        select(func.count())
+        .select_from(Alert)
+        .where(Alert.user_id == user.id, Alert.read_at.is_(None))
     )
     return UnreadCountOut(count=count or 0)
 
@@ -77,5 +80,25 @@ def mark_read(
         raise NotFound("alert not found")
     if alert.read_at is None:
         alert.read_at = datetime.now(UTC)
+        session.commit()
+    return Response(status_code=204)
+
+
+@router.post("/{alert_id}/action", status_code=204)
+def respond(
+    alert_id: str,
+    body: AlertActionIn,
+    user: CurrentUser = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> Response:
+    alert = session.get(Alert, alert_id)
+    if alert is None or alert.user_id != user.id:
+        raise NotFound("alert not found")
+    if alert.kind != WEAKEN_KIND:
+        raise HTTPException(status_code=400, detail="only reason_weaken alerts take a response")
+    if alert.user_action is None:
+        alert.user_action = body.action
+        if alert.read_at is None:
+            alert.read_at = datetime.now(UTC)
         session.commit()
     return Response(status_code=204)

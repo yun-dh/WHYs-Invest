@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from whypoint.alerts.weaken import needs_review
 from whypoint.api.deps import (
     CurrentUser,
     PriceSource,
@@ -63,7 +64,13 @@ def to_detail(position: Position, current_price: int | None = None) -> PositionD
         closed_at=position.closed_at,
         held_qty=held_qty(rows),
         avg_cost=avg_cost(rows),
-        reason=ReasonOut.model_validate(latest) if latest else None,
+        reason=(
+            ReasonOut.model_validate(latest).model_copy(
+                update={"status": "review" if needs_review(position) else "keep"}
+            )
+            if latest
+            else None
+        ),
         reason_versions=latest.version if latest else 0,
         sell_rule=SellRuleOut.model_validate(position.sell_rule) if position.sell_rule else None,
         trades=[TradeOut.model_validate(t) for t in position.trades],
@@ -118,7 +125,7 @@ def list_positions(
                 return_pct=return_pct(price, avg),
                 reason_types=latest.types if latest else [],
                 reason_memo=latest.memo if latest else None,
-                reason_status=latest.status if latest else None,
+                reason_status=("review" if needs_review(position) else "keep") if latest else None,
                 has_sell_rule=position.sell_rule is not None,
                 unread_alerts=unread.get(position.id, 0),
             )

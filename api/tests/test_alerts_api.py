@@ -158,3 +158,79 @@ def test_position_list_counts_only_own_unread_alerts(client, auth_as, data, sess
     session.get(Alert, data["older"]).read_at = datetime(2026, 12, 5, tzinfo=UTC)
     session.commit()
     assert client.get("/positions").json()[0]["unread_alerts"] == 1
+
+
+def _weaken_alert(session, user="user-1", action=None, read_at=None):
+    position = session.query(Position).filter_by(user_id=user).first()
+    card = position.reason_cards[-1]
+    alert = Alert(
+        user_id=user,
+        position_id=position.id,
+        kind="reason_weaken",
+        basis="R1",
+        trade_date=date(2026, 12, 10),
+        payload={
+            "title": "공시",
+            "url": "http://x",
+            "label": "weaken",
+            "quote": "근거 문장",
+            "reason_card_id": card.id,
+        },
+        user_action=action,
+        read_at=read_at,
+    )
+    session.add(alert)
+    session.commit()
+    return alert.id
+
+
+def _alert_row(session, alert_id):
+    session.expire_all()
+    return session.get(Alert, alert_id)
+
+
+def test_keep_action_records_and_marks_read(client, auth_as, session, data):
+    aid = _weaken_alert(session)
+    auth_as("user-1")
+    assert client.post(f"/alerts/{aid}/action", json={"action": "keep"}).status_code == 204
+    row = _alert_row(session, aid)
+    assert row.user_action == "keep"
+    assert row.read_at is not None
+
+
+def test_keep_does_not_overwrite_first_response(client, auth_as, session, data):
+    aid = _weaken_alert(session, action="edit_rule")
+    auth_as("user-1")
+    assert client.post(f"/alerts/{aid}/action", json={"action": "keep"}).status_code == 204
+    assert _alert_row(session, aid).user_action == "edit_rule"
+
+
+def test_keep_on_price_alert_is_400(client, auth_as, data):
+    auth_as("user-1")
+    assert (
+        client.post(f"/alerts/{data['newer']}/action", json={"action": "keep"}).status_code == 400
+    )
+
+
+def test_keep_on_other_users_alert_is_404(client, auth_as, session, data):
+    aid = _weaken_alert(session)
+    auth_as("user-2")
+    assert client.post(f"/alerts/{aid}/action", json={"action": "keep"}).status_code == 404
+
+
+def test_action_rejects_unknown_value(client, auth_as, session, data):
+    aid = _weaken_alert(session)
+    auth_as("user-1")
+    assert client.post(f"/alerts/{aid}/action", json={"action": "sell"}).status_code == 422
+
+
+def test_alert_out_has_quote_and_user_action(client, auth_as, session, data):
+    _weaken_alert(session, action="edit_rule")
+    auth_as("user-1")
+    body = client.get("/alerts").json()
+    weaken = next(a for a in body if a["kind"] == "reason_weaken")
+    assert weaken["quote"] == "근거 문장"
+    assert weaken["user_action"] == "edit_rule"
+    for a in body:
+        assert not {"judgment_id", "confidence", "rationale"} & a.keys()
+    assert next(a for a in body if a["kind"] == "chart")["quote"] is None

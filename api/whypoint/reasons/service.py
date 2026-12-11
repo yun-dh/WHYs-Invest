@@ -6,6 +6,13 @@ from whypoint.holdings.service import InvalidTrade, get_owned_position
 from whypoint.models import Position, ReasonCard, SellRule
 
 
+def record_weaken_response(session: Session, position_id: str, action: str) -> int:
+    # Local import: alerts.weaken imports this module (latest_reason).
+    from whypoint.alerts.weaken import record_weaken_response as record
+
+    return record(session, position_id, action)
+
+
 def _require_open(position: Position) -> None:
     if position.status != "open":
         raise InvalidTrade("a closed position can no longer be changed")
@@ -34,6 +41,7 @@ def add_reason_version(
         status="keep",
     )
     position.reason_cards.append(card)
+    record_weaken_response(session, position.id, "edit_reason")
     session.commit()
     return card
 
@@ -76,5 +84,6 @@ def set_sell_rule(
     rule.chart_param = chart_param
     rule.notify_on_weaken = notify_on_weaken
     position.sell_rule = rule
+    record_weaken_response(session, position.id, "edit_rule")
     session.commit()
     return rule

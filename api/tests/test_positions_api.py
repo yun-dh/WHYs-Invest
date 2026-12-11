@@ -1,6 +1,8 @@
+from datetime import date
+
 import pytest
 
-from whypoint.models import Stock
+from whypoint.models import Alert, Position, Stock
 
 
 @pytest.fixture(autouse=True)
@@ -190,3 +192,74 @@ def test_additional_buy_sets_a_rule_when_the_position_has_none(client, auth_as, 
         BUY | {"traded_at": "2026-01-02", "sell_rule": {"target_price": 2000}},
     )
     assert second["sell_rule"]["target_price"] == 2000
+
+
+def _weaken(session, pid, card_id):
+    session.add(
+        Alert(
+            user_id=session.get(Position, pid).user_id,
+            position_id=pid,
+            kind="reason_weaken",
+            basis="R1",
+            trade_date=date(2026, 12, 10),
+            payload={"reason_card_id": card_id},
+        )
+    )
+    session.commit()
+
+
+def _listed_status(client, pid):
+    return next(p for p in client.get("/positions").json() if p["id"] == pid)["reason_status"]
+
+
+def _weakened(client, session, user_id):
+    auth_as_pid = buy(client, FULL_BUY)["id"]
+    card = session.get(Position, auth_as_pid).reason_cards[-1]
+    _weaken(session, auth_as_pid, card.id)
+    return auth_as_pid
+
+
+def test_position_list_reason_status_review_until_keep(client, auth_as, user_id, session):
+    auth_as(user_id)
+    pid = _weakened(client, session, user_id)
+    assert _listed_status(client, pid) == "review"
+    aid = session.query(Alert).filter_by(position_id=pid).one().id
+    assert client.post(f"/alerts/{aid}/action", json={"action": "keep"}).status_code == 204
+    assert _listed_status(client, pid) == "keep"
+
+
+def test_detail_reason_status_review(client, auth_as, user_id, session):
+    auth_as(user_id)
+    pid = buy(client, FULL_BUY)["id"]
+    assert client.get(f"/positions/{pid}").json()["reason"]["status"] == "keep"
+    card = session.get(Position, pid).reason_cards[-1]
+    _weaken(session, pid, card.id)
+    assert client.get(f"/positions/{pid}").json()["reason"]["status"] == "review"
+
+
+def test_saving_new_reason_records_edit_reason_and_clears_badge(client, auth_as, user_id, session):
+    auth_as(user_id)
+    pid = _weakened(client, session, user_id)
+    new_reason = {"types": ["dividend"], "memo": "배당", "source_title": None}
+    assert client.put(f"/positions/{pid}/reason", json=new_reason).status_code == 200
+    session.expire_all()
+    assert session.query(Alert).filter_by(position_id=pid).one().user_action == "edit_reason"
+    assert _listed_status(client, pid) == "keep"
+
+
+def test_invalid_reason_records_nothing(client, auth_as, user_id, session):
+    auth_as(user_id)
+    pid = _weakened(client, session, user_id)
+    bad = {"types": [], "memo": None, "source_title": None}
+    assert client.put(f"/positions/{pid}/reason", json=bad).status_code in (400, 422)
+    session.expire_all()
+    assert session.query(Alert).filter_by(position_id=pid).one().user_action is None
+
+
+def test_saving_sell_rule_records_edit_rule(client, auth_as, user_id, session):
+    auth_as(user_id)
+    pid = _weakened(client, session, user_id)
+    rule = {"stop_price": 700, "notify_on_weaken": True}
+    assert client.put(f"/positions/{pid}/sell-rule", json=rule).status_code == 200
+    session.expire_all()
+    assert session.query(Alert).filter_by(position_id=pid).one().user_action == "edit_rule"

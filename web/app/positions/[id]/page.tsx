@@ -1,7 +1,7 @@
 "use client";
 
-import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { AuthGate } from "@/components/AuthGate";
 import { ReasonFields } from "@/components/ReasonFields";
@@ -10,6 +10,7 @@ import { SellForm } from "@/components/SellForm";
 import { SellRuleFields } from "@/components/SellRuleFields";
 import { ApiError, apiFetch } from "@/lib/api";
 import { buildSellRule, fieldsFromRule, type SellRuleFieldsState } from "@/lib/buyForm";
+import { parseEditParam } from "@/lib/editParam";
 import { formatDateKR, formatKRW, formatPct } from "@/lib/format";
 import { reasonBadge, reasonLine, toReasonPayload } from "@/lib/reasonBadge";
 import { describeSellRule } from "@/lib/sellRuleText";
@@ -37,8 +38,14 @@ function Card({ title, action, children }: { title: string; action?: React.React
 function Detail({ position, reload }: { position: PositionDetail; reload: () => void }) {
   const router = useRouter();
   const open = position.status === "open";
-  const [reasonEdit, setReasonEdit] = useState<{ types: string[]; memo: string } | null>(null);
-  const [ruleEdit, setRuleEdit] = useState<SellRuleFieldsState | null>(null);
+  const edit = parseEditParam(useSearchParams().get("edit"));
+  // Initial state only: the ?edit= link opens an editor once, never again after cancel or save.
+  const [reasonEdit, setReasonEdit] = useState<{ types: string[]; memo: string } | null>(
+    open && edit === "reason" ? { types: position.reason?.types ?? [], memo: position.reason?.memo ?? "" } : null,
+  );
+  const [ruleEdit, setRuleEdit] = useState<SellRuleFieldsState | null>(
+    open && edit === "sell-rule" ? fieldsFromRule(position.sell_rule) : null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -277,7 +284,11 @@ function PositionPage() {
       <AppHeader />
       {loading && <p className="text-sm text-muted">불러오는 중…</p>}
       {error && <p className="text-sm text-up">{error}</p>}
-      {data && <Detail position={data} reload={reload} />}
+      {data && (
+        <Suspense>
+          <Detail position={data} reload={reload} />
+        </Suspense>
+      )}
     </main>
   );
 }

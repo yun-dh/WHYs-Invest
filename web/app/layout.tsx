@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans_KR, Noto_Serif_KR } from "next/font/google";
 import { Disclaimer } from "@/components/Disclaimer";
+import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import "./globals.css";
 
 const plex = IBM_Plex_Sans_KR({ weight: ["400", "600"], variable: "--font-plex", display: "swap" });
@@ -22,6 +23,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko" className={`h-full antialiased ${plex.variable} ${notoSerif.variable}`}>
       <body className="flex min-h-full flex-col pb-12">
+        <ServiceWorkerRegister />
         {children}
         <Disclaimer />
       </body>

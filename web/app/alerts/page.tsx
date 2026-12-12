@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { AuthGate } from "@/components/AuthGate";
+import { PushToggle } from "@/components/PushToggle";
 import { alertMessage, isDartUrl, weakenResponseText } from "@/lib/alertText";
 import { apiFetch } from "@/lib/api";
 import { reasonLine } from "@/lib/reasonBadge";
@@ -138,6 +139,7 @@ function AlertsPage() {
   return (
     <main className="mx-auto w-full max-w-xl flex-1 px-4 py-6">
       <AppHeader />
+      <PushToggle />
       {loading && <p className="text-sm text-muted">불러오는 중…</p>}
       {error && <p className="text-sm text-up">{error}</p>}
       {data && data.length === 0 && (

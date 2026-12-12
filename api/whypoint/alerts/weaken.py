@@ -64,6 +64,7 @@ def create_weaken_alerts(session: Session, since: datetime) -> int:
             alert.kind = WEAKEN_KIND
             alert.judgment_id = j.id
             alert.read_at = None
+            alert.pushed_at = None
             alert.created_at = datetime.now(UTC)
         else:
             payload = {

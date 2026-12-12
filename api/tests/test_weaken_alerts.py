@@ -120,6 +120,30 @@ def test_converts_existing_disclosure_alert_and_marks_unread(session):
     assert a.payload["reason_card_id"] == p.reason_cards[-1].id
 
 
+def test_conversion_clears_pushed_at(session):
+    p = _position(session)
+    news = _news(session)
+    old = datetime(2026, 12, 11, tzinfo=UTC)
+    session.add(
+        Alert(
+            user_id=p.user_id,
+            position_id=p.id,
+            kind="disclosure",
+            basis="R1",
+            trade_date=news.published_at,
+            payload={},
+            created_at=old,
+            pushed_at=old,
+        )
+    )
+    session.flush()
+    _judgment(session, p.reason_cards[-1], news)
+    assert create_weaken_alerts(session, SINCE) == 1
+    (a,) = _alerts(session)
+    assert a.kind == "reason_weaken"
+    assert a.pushed_at is None
+
+
 def test_rerun_is_idempotent(session):
     p = _position(session)
     _judgment(session, p.reason_cards[-1], _news(session))

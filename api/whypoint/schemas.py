@@ -146,6 +146,20 @@ class AlertActionIn(BaseModel):
     action: Literal["keep"]
 
 
+class PushKeysIn(BaseModel):
+    p256dh: str
+    auth: str
+
+
+class PushSubscriptionIn(BaseModel):
+    endpoint: str
+    keys: PushKeysIn
+
+
+class PushUnsubscribeIn(BaseModel):
+    endpoint: str
+
+
 class UnreadCountOut(BaseModel):
     count: int
 

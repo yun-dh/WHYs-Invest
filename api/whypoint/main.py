@@ -2,7 +2,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from whypoint.api import alerts, positions, reviews, stocks
+from whypoint.api import alerts, positions, push, reviews, stocks
 from whypoint.core.config import get_settings
 from whypoint.holdings.service import InvalidTrade, NotFound
 
@@ -17,6 +17,7 @@ app.include_router(positions.router)
 app.include_router(reviews.router)
 app.include_router(stocks.router)
 app.include_router(alerts.router)
+app.include_router(push.router)
 
 
 @app.exception_handler(NotFound)

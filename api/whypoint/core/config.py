@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     judge_model: str = "claude-haiku-5-5"
     doc_max_chars: int = 8000
     weaken_alerts_since: str | None = None  # ISO time with offset; parsed in alerts.weaken
+    vapid_private_key: str | None = None  # empty = push step off
+    vapid_subject: str = "https://whys-invest.vercel.app"
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
 
     @field_validator("cors_origins", mode="before")

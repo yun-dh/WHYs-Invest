@@ -58,4 +58,6 @@ jobs:
           LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
           JUDGE_MODEL: ${{ vars.JUDGE_MODEL }}
           WEAKEN_ALERTS_SINCE: ${{ vars.WEAKEN_ALERTS_SINCE }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ vars.VAPID_SUBJECT }}
         run: python -m whypoint.pipeline.run "$MODE"

@@ -152,6 +152,9 @@ cd web && npm run lint && npm run typecheck && npm test && npm run build
 | api | `CORS_ORIGINS` | 웹 주소, 쉼표로 여러 개 (예: `http://localhost:3000`) |
 | api | `DART_API_KEY` | DART OpenAPI 인증키(선택). 없으면 공시 수집·후보 조회를 건너뜀. 로컬은 `api/.env`, 배포는 Render 환경변수와 GitHub Secrets |
 | api | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `LLM_PROVIDER`, `JUDGE_MODEL` | 선택한 공급자의 API 키(선택). 없으면 이유 구조화·판정 단계를 건너뜀. 배포는 GitHub Secrets, 평가 실행은 로컬 셸 |
+| api | `VAPID_PRIVATE_KEY` | Web Push 서명용 VAPID 비공개 키(선택, GitHub **Secret**). 비우면 푸시 단계를 `push: no key, skipped`로 건너뜀. 로그에 찍지 않음 |
+| api | `VAPID_SUBJECT` | VAPID 연락처 `mailto:` 또는 `https://` 주소(선택, GitHub **Variable**, 기본 `https://whys-invest.vercel.app`) |
+| web | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | VAPID 공개 키(Vercel 환경변수, 공개 키). 푸시 키 쌍의 공개 쪽을 그대로 넣는다 |
 | web | `NEXT_PUBLIC_API_URL` | API 주소 (기본 `http://localhost:8000`) |
 | web | `NEXT_PUBLIC_SUPABASE_URL` | Supabase 프로젝트 URL |
 | web | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon 키 (공개 키) |
@@ -180,6 +183,11 @@ cd web && npm run lint && npm run typecheck && npm test && npm run build
       (`api/.env`에 두 값을 넣어 두었다면 환경변수 지정은 생략해도 된다.)
    4. GitHub Secrets에 `DART_API_KEY`를 추가한다. 워크플로는 이 키가 없어도 실패하지 않고 공시 단계만 건너뛴다.
    5. Actions의 *pipeline*을 *Run workflow*로 수동 실행하고 로그의 `disclosures`·`dart_failed` 값을 확인한다. 이어서 위 "알려진 제약: DART 공시"의 체크리스트를 실제 응답으로 확인한다.
+9. **웹 푸시 (계획 4)** — 키 쌍은 로컬에서 한 번 만든다. 저장소에는 넣지 않는다.
+   1. 키 생성: `npx web-push generate-vapid-keys` (Node 필요). `Public Key`와 `Private Key`가 둘 다 pywebpush와 브라우저가 쓰는 base64url 문자열로 출력된다. `api/.venv/bin/vapid --gen`(py-vapid)은 PEM 파일(`private_key.pem`, `public_key.pem`)을 만들고 `--applicationServerKey`로 공개 키를 보여 주지만, `VAPID_PRIVATE_KEY`에 PEM 파일 내용을 그대로 넣을 수 없어 이 문서에서는 쓰지 않는다.
+   2. `Private Key`는 GitHub Secrets의 `VAPID_PRIVATE_KEY`에, `Public Key`는 Vercel의 `NEXT_PUBLIC_VAPID_PUBLIC_KEY`에 넣고 웹을 다시 배포한다. GitHub Variables에 `VAPID_SUBJECT`(예: `mailto:본인 이메일`)를 추가한다. 비공개 키는 채팅·이슈·커밋에 붙여 넣지 않는다.
+   3. **배포 순서** — 마이그레이션 0005(`push_subscriptions` 테이블, `alerts.pushed_at`과 기존 알림 backfill)가 필요하다. 파이프라인이 도는 08:07·16:37 KST를 피해 머지하고, 다음 실행 전에 Render 배포(`alembic upgrade head`)가 끝났는지 확인한다.
+   4. 켜고 끄기는 알림 화면의 버튼으로 한다. 같은 포지션의 알림은 한 번의 실행에 푸시 1개로 묶이고, 로그의 `pushes_sent`로 확인한다.
 
 ## 안전 원칙
 

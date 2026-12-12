@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from whypoint.alerts.push import Sender, make_webpush_sender, send_pending_pushes
 from whypoint.alerts.rules import RuleSpec, evaluate
 from whypoint.alerts.weaken import create_weaken_alerts, parse_since
 from whypoint.core.config import get_settings
@@ -62,6 +63,7 @@ class RunResult:
     llm_stopped: str | None = None  # why the LLM step stopped early (see LlmBudget), else None
     llm_skipped: bool = False
     weaken_alerts: int = 0
+    pushes_sent: int = 0
 
 
 def _alerts_for(session: Session, position: Position, history: list[Bar], as_of: date) -> int:
@@ -176,7 +178,7 @@ def _collect_disclosures(
                 result.disclosure_alerts += 1
 
 
-def run_pipeline(
+def _run_steps(
     session: Session,
     mode: str,
     bars: BarSource,
@@ -290,10 +292,44 @@ def run_pipeline(
     return result
 
 
+def run_pipeline(
+    session: Session,
+    mode: str,
+    bars: BarSource,
+    today: date,
+    *args,
+    push_sender: Sender | None = None,
+    **kwargs,
+) -> RunResult:
+    """Run every step, then push: last, so no early return above can skip it."""
+    result = _run_steps(session, mode, bars, today, *args, **kwargs)
+    if push_sender is not None:
+        try:
+            stats = send_pending_pushes(session, push_sender)
+            session.commit()
+            result.pushes_sent = stats.sent
+            logger.info("push: sent=%d gone=%d failed=%d", stats.sent, stats.gone, stats.failed)
+        except Exception as e:
+            # Type name only: the message could carry a subscription endpoint.
+            session.rollback()
+            result.pushes_sent = 0
+            logger.warning("push step aborted: %s", type(e).__name__)
+    return result
+
+
 def _configure_logging() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     # httpx logs every request URL at INFO, and the DART URL carries the API key.
-    for name in ("httpx", "httpx2", "httpcore", "anthropic", "openai"):
+    for name in (
+        "httpx",
+        "httpx2",
+        "httpcore",
+        "anthropic",
+        "openai",
+        "urllib3",
+        "requests",
+        "pywebpush",
+    ):
         logging.getLogger(name).setLevel(logging.WARNING)
 
 
@@ -314,6 +350,11 @@ def main(argv: list[str] | None = None) -> int:
     llm = make_llm(settings.llm_provider, settings.anthropic_api_key, settings.openai_api_key)
     if llm is None:
         logger.info("llm: no key, skipped")
+    push_sender = None
+    if settings.vapid_private_key:
+        push_sender = make_webpush_sender(settings.vapid_private_key, settings.vapid_subject)
+    else:
+        logger.info("push: no key, skipped")
     with Session(engine) as session:
         result = run_pipeline(
             session,
@@ -325,12 +366,13 @@ def main(argv: list[str] | None = None) -> int:
             judge_model=get_settings().judge_model,
             doc_max_chars=get_settings().doc_max_chars,
             weaken_since=parse_since(settings.weaken_alerts_since),
+            push_sender=push_sender,
         )
     logger.info(
         "mode=%s today=%s snapshots=%d alerts=%d failed_codes=%s "
         "disclosures=%d disclosure_alerts=%d dart_skipped=%s dart_failed=%s "
         "enriched=%d enrich_failed=%d judged=%d judge_candidates=%d judge_body_missing=%d "
-        "judge_failed=%d llm_stopped=%s llm_skipped=%s weaken_alerts=%d",
+        "judge_failed=%d llm_stopped=%s llm_skipped=%s weaken_alerts=%d pushes_sent=%d",
         args[0],
         today,
         result.snapshots,
@@ -349,6 +391,7 @@ def main(argv: list[str] | None = None) -> int:
         result.llm_stopped,
         result.llm_skipped,
         result.weaken_alerts,
+        result.pushes_sent,
     )
     return 0
 

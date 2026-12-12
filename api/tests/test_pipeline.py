@@ -18,6 +18,7 @@ from whypoint.models import (
     NewsItem,
     Position,
     PriceSnapshot,
+    PushSubscription,
     ReasonCard,
     SellRule,
     Stock,
@@ -483,6 +484,8 @@ def test_main_wires_llm_only_with_key(engine, monkeypatch, caplog):
         judge_model="m",
         doc_max_chars=123,
         weaken_alerts_since=None,
+        vapid_private_key=None,
+        vapid_subject="mailto:x@example.com",
     )
     monkeypatch.setattr(run_module, "get_settings", lambda: settings)
     monkeypatch.setattr(run_module, "make_engine", lambda url: engine)
@@ -497,7 +500,13 @@ def test_main_wires_llm_only_with_key(engine, monkeypatch, caplog):
     settings.anthropic_api_key = "sk-ant-x"
     assert run_module.main(["evening"]) == 0
     assert seen["llm"] is not None
-    assert seen["kwargs"] == {"judge_model": "m", "doc_max_chars": 123, "weaken_since": None}
+    assert seen["kwargs"] == {
+        "judge_model": "m",
+        "doc_max_chars": 123,
+        "weaken_since": None,
+        "push_sender": None,
+    }
+    assert "push: no key, skipped" in caplog.text
 
     settings.llm_provider = "openai"  # an Anthropic key alone must not enable the OpenAI provider
     assert run_module.main(["evening"]) == 0
@@ -590,6 +599,8 @@ def test_main_passes_parsed_switch(engine, monkeypatch, caplog):
         judge_model="m",
         doc_max_chars=123,
         weaken_alerts_since="garbage",
+        vapid_private_key=None,
+        vapid_subject="mailto:x@example.com",
     )
     monkeypatch.setattr(run_module, "get_settings", lambda: settings)
     monkeypatch.setattr(run_module, "make_engine", lambda url: engine)
@@ -610,3 +621,80 @@ def test_configure_logging_mutes_all_http_loggers():
     finally:
         for n, level in saved.items():
             logging.getLogger(n).setLevel(level)
+
+
+# ---- push step ----
+
+
+class RecordingSender:
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, sub, payload):
+        self.calls.append((sub.user_id, payload))
+
+
+def subscribe(session, user="u1"):
+    session.add(
+        PushSubscription(user_id=user, endpoint=f"https://push/{user}", p256dh="k", auth="a")
+    )
+    session.commit()
+
+
+def test_push_runs_without_dart(session):
+    open_position(session, "u1", "005930", stop=96)
+    subscribe(session)
+    sender = RecordingSender()
+    fake = FakeBars({"005930": [bar(BEFORE, 100), bar(Y, 95)]})
+    result = run_pipeline(session, "morning", fake, TODAY, dart=None, llm=None, push_sender=sender)
+    assert result.alerts == 1 and result.pushes_sent == 1
+    assert [c[0] for c in sender.calls] == ["u1"]
+    assert session.query(Alert).one().pushed_at is not None
+
+
+def test_push_after_weaken_step(session):
+    holder_with_reason(session)
+    subscribe(session)
+    sender = RecordingSender()
+    result = run_pipeline(
+        session,
+        "morning",
+        FakeBars({}),
+        TODAY,
+        judge_dart(),
+        llm=llm_responses(),
+        weaken_since=HOUR_AGO,
+        push_sender=sender,
+    )
+    assert result.weaken_alerts == 1 and result.pushes_sent == 1
+    assert sender.calls[0][1]["body"] == "산 이유를 약하게 할 수 있는 공시가 있어요"
+
+
+def test_push_step_failure_keeps_earlier_work(session, monkeypatch, caplog):
+    open_position(session, "u1", "005930", stop=96)
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("https://push/secret-endpoint")
+
+    monkeypatch.setattr(run_module, "send_pending_pushes", boom)
+    fake = FakeBars({"005930": [bar(BEFORE, 100), bar(Y, 95)]})
+    result = run_pipeline(session, "morning", fake, TODAY, push_sender=RecordingSender())
+    assert result.pushes_sent == 0
+    assert "push step aborted: RuntimeError" in caplog.text
+    assert "secret-endpoint" not in caplog.text
+    assert session.query(Alert).count() == 1
+
+
+def test_no_sender_no_push(session):
+    open_position(session, "u1", "005930", stop=96)
+    subscribe(session)
+    fake = FakeBars({"005930": [bar(BEFORE, 100), bar(Y, 95)]})
+    result = run_pipeline(session, "morning", fake, TODAY, push_sender=None)
+    assert result.pushes_sent == 0
+    assert session.query(Alert).one().pushed_at is None
+
+
+def test_push_libraries_are_quiet_at_debug():
+    _configure_logging()
+    for name in ("urllib3", "requests", "pywebpush"):
+        assert logging.getLogger(name).level == logging.WARNING

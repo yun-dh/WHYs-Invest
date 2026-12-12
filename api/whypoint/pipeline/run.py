@@ -303,17 +303,19 @@ def run_pipeline(
 ) -> RunResult:
     """Run every step, then push: last, so no early return above can skip it."""
     result = _run_steps(session, mode, bars, today, *args, **kwargs)
-    if push_sender is not None:
-        try:
-            stats = send_pending_pushes(session, push_sender)
-            session.commit()
-            result.pushes_sent = stats.sent
-            logger.info("push: sent=%d gone=%d failed=%d", stats.sent, stats.gone, stats.failed)
-        except Exception as e:
-            # Type name only: the message could carry a subscription endpoint.
-            session.rollback()
-            result.pushes_sent = 0
-            logger.warning("push step aborted: %s", type(e).__name__)
+    # No key: stamp the same targets without sending, so alerts made before the key
+    # exists never burst out on the first keyed run.
+    sender = push_sender or (lambda sub, payload: None)
+    try:
+        stats = send_pending_pushes(session, sender)
+        session.commit()
+        result.pushes_sent = stats.sent if push_sender else 0
+        logger.info("push: sent=%d gone=%d failed=%d", stats.sent, stats.gone, stats.failed)
+    except Exception as e:
+        # Type name only: the message could carry a subscription endpoint.
+        session.rollback()
+        result.pushes_sent = 0
+        logger.warning("push step aborted: %s", type(e).__name__)
     return result
 
 

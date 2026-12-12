@@ -691,7 +691,20 @@ def test_no_sender_no_push(session):
     fake = FakeBars({"005930": [bar(BEFORE, 100), bar(Y, 95)]})
     result = run_pipeline(session, "morning", fake, TODAY, push_sender=None)
     assert result.pushes_sent == 0
-    assert session.query(Alert).one().pushed_at is None
+    session.add(
+        Alert(
+            user_id="u1",
+            position_id=session.query(Alert).one().position_id,
+            kind="disclosure",
+            basis="rcept-1",
+            trade_date=TODAY,
+        )
+    )
+    session.commit()
+    run_pipeline(session, "morning", fake, TODAY, push_sender=None)
+    kinds = {a.kind: a.pushed_at for a in session.query(Alert)}
+    assert kinds["price_stop"] is not None  # stamped, not sent
+    assert kinds["disclosure"] is None
 
 
 def test_push_libraries_are_quiet_at_debug():

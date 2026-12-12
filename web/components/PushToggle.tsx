@@ -16,7 +16,7 @@ const COPY: Record<"unsupported" | "ios-install" | "denied", string> = {
 function swReady(): Promise<ServiceWorkerRegistration> {
   return Promise.race([
     navigator.serviceWorker.ready,
-    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("sw timeout")), 3000)),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("sw timeout")), 10000)),
   ]);
 }
 
@@ -29,7 +29,12 @@ async function readState(): Promise<PushUiState> {
   let subscribed = false;
   if (supported) {
     try {
-      subscribed = !!(await (await swReady()).pushManager.getSubscription());
+      const sub = await (await swReady()).pushManager.getSubscription();
+      subscribed = !!sub;
+      if (sub && Notification.permission === "granted") {
+        // Best-effort re-sync: repairs browser/server drift (idempotent upsert).
+        void apiFetch("/push/subscriptions", { method: "POST", body: JSON.stringify(sub.toJSON()) }).catch(() => {});
+      }
     } catch {
       supported = false;
     }

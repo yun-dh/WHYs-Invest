@@ -60,3 +60,11 @@ def test_unauthenticated_401(client):
 def test_missing_keys_422(client, auth_as, user_id):
     auth_as(user_id)
     assert client.post("/push/subscriptions", json={"endpoint": EP}).status_code == 422
+
+
+def test_endpoint_must_be_https_and_bounded(client, auth_as, user_id):
+    auth_as(user_id)
+    for bad in ("http://push.example/a", "javascript:x", "https://" + "a" * 2048):
+        assert client.post("/push/subscriptions", json=_body(endpoint=bad)).status_code == 422
+        r = client.request("DELETE", "/push/subscriptions", json={"endpoint": bad})
+        assert r.status_code == 422

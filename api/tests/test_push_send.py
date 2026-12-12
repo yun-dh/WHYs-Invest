@@ -159,3 +159,33 @@ def test_second_run_sends_nothing(session):
     send_pending_pushes(session, fake)
     send_pending_pushes(session, fake)
     assert len(fake.sent) == 1
+
+
+def test_webpush_sender_passes_ttl_timeout_and_vapid(monkeypatch):
+    import pywebpush
+
+    from whypoint.alerts.push import make_webpush_sender
+
+    calls = []
+    monkeypatch.setattr(pywebpush, "webpush", lambda **kw: calls.append(kw))
+    sub = PushSubscription(user_id="u", endpoint="https://push/x", p256dh="k", auth="a")
+    make_webpush_sender("priv", "https://site")(sub, {"title": "t"})
+    (kw,) = calls
+    assert kw["ttl"] == 43200 and kw["timeout"] == 10
+    assert kw["vapid_private_key"] == "priv" and kw["vapid_claims"] == {"sub": "https://site"}
+
+
+def test_webpush_timeout_takes_failed_path(session, monkeypatch):
+    import pywebpush
+    import requests
+
+    from whypoint.alerts.push import make_webpush_sender
+
+    def boom(**kw):
+        raise requests.Timeout("https://push/secret")
+
+    monkeypatch.setattr(pywebpush, "webpush", boom)
+    _sub(session)
+    a = _alert(session, _position(session))
+    stats = send_pending_pushes(session, make_webpush_sender("priv", "https://site"))
+    assert stats.failed == 1 and stats.sent == 0 and a.pushed_at is not None

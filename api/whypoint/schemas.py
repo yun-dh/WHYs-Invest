@@ -151,13 +151,16 @@ class PushKeysIn(BaseModel):
     auth: str
 
 
+PushEndpoint = Annotated[str, Field(pattern=r"^https://", max_length=2048)]
+
+
 class PushSubscriptionIn(BaseModel):
-    endpoint: str
+    endpoint: PushEndpoint
     keys: PushKeysIn
 
 
 class PushUnsubscribeIn(BaseModel):
-    endpoint: str
+    endpoint: PushEndpoint
 
 
 class UnreadCountOut(BaseModel):

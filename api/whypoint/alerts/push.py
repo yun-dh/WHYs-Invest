@@ -94,10 +94,14 @@ def make_webpush_sender(private_key: str, subject: str) -> Sender:
                 data=json.dumps(payload),
                 vapid_private_key=private_key,
                 vapid_claims={"sub": subject},
+                ttl=43200,  # default 0 lets push services drop it while the phone sleeps
+                timeout=10,  # default None can hang the job
             )
         except WebPushException as e:
-            if e.response is not None and e.response.status_code in (404, 410):
+            status = getattr(e.response, "status_code", None)
+            if status in (404, 410):
                 raise PushGone() from None
+            logger.warning("push service status: %s", status)  # never the endpoint or message
             raise
 
     return send

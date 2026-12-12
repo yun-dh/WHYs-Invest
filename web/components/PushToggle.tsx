@@ -12,16 +12,27 @@ const COPY: Record<"unsupported" | "ios-install" | "denied", string> = {
   denied: "알림 권한이 꺼져 있어요. 브라우저 설정에서 허용해 주세요",
 };
 
+// `ready` never settles when registration fails, so cap the wait.
+function swReady(): Promise<ServiceWorkerRegistration> {
+  return Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("sw timeout")), 3000)),
+  ]);
+}
+
 async function readState(): Promise<PushUiState> {
-  const supported = "serviceWorker" in navigator && "PushManager" in window && !!KEY;
+  let supported = "serviceWorker" in navigator && "PushManager" in window && !!KEY;
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
   const standalone =
     matchMedia("(display-mode: standalone)").matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true;
   let subscribed = false;
   if (supported) {
-    const reg = await navigator.serviceWorker.ready;
-    subscribed = !!(await reg.pushManager.getSubscription());
+    try {
+      subscribed = !!(await (await swReady()).pushManager.getSubscription());
+    } catch {
+      supported = false;
+    }
   }
   const permission = typeof Notification === "undefined" ? "default" : Notification.permission;
   return pushState({ supported, ios, standalone, permission, subscribed });
@@ -31,21 +42,25 @@ export function PushToggle() {
   const [state, setState] = useState<PushUiState | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [notice, setNotice] = useState(false);
 
   useEffect(() => {
     void readState().then(setState);
   }, []);
 
   async function turnOn() {
-    if (busy) return;
+    if (busy || !KEY) return;
     setBusy(true);
     setFailed(false);
+    setNotice(false);
     try {
-      if ((await Notification.requestPermission()) === "granted") {
-        const reg = await navigator.serviceWorker.ready;
+      const permission = await Notification.requestPermission();
+      if (permission === "default") setNotice(true);
+      if (permission === "granted") {
+        const reg = await swReady();
         const sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(KEY as string),
+          applicationServerKey: urlBase64ToUint8Array(KEY),
         });
         try {
           await apiFetch("/push/subscriptions", { method: "POST", body: JSON.stringify(sub.toJSON()) });
@@ -66,7 +81,7 @@ export function PushToggle() {
     setBusy(true);
     setFailed(false);
     try {
-      const reg = await navigator.serviceWorker.ready;
+      const reg = await swReady();
       const sub = await reg.pushManager.getSubscription();
       if (sub) {
         await apiFetch("/push/subscriptions", { method: "DELETE", body: JSON.stringify({ endpoint: sub.endpoint }) });
@@ -99,6 +114,7 @@ export function PushToggle() {
       ) : (
         <p className="text-muted">{COPY[state]}</p>
       )}
+      {notice && <p className="mt-1 text-xs text-muted">알림 권한을 허용해야 켤 수 있어요</p>}
       {failed && <p className="mt-1 text-xs text-up">처리하지 못했어요. 다시 시도해 주세요.</p>}
     </div>
   );

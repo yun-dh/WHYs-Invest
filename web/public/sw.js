@@ -1,9 +1,15 @@
 self.addEventListener("push", (event) => {
-  const data = event.data ? event.data.json() : {};
+  let data = null;
+  try {
+    data = event.data ? event.data.json() : null;
+  } catch {
+    // not JSON: use the fallback below
+  }
+  if (!data || !data.title) data = { title: "WHYs Invest", body: "새 알림이 있어요", url: "/alerts" };
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
-      data: { url: data.url },
+      data: { url: data.url || "/alerts" },
       icon: "/icons/icon-192.png",
     }),
   );
@@ -15,7 +21,7 @@ self.addEventListener("notificationclick", (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
       const win = wins.find((w) => new URL(w.url).origin === self.location.origin);
-      return win ? win.focus().then((w) => w.navigate(url)) : self.clients.openWindow(url);
+      return win ? win.focus().then((w) => w.navigate(url)).catch(() => self.clients.openWindow(url)) : self.clients.openWindow(url);
     }),
   );
 });

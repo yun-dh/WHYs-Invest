@@ -385,7 +385,8 @@ def main(argv: list[str] | None = None) -> int:
         "mode=%s today=%s snapshots=%d alerts=%d failed_codes=%s "
         "disclosures=%d disclosure_alerts=%d dart_skipped=%s dart_failed=%s "
         "enriched=%d enrich_failed=%d judged=%d judge_candidates=%d judge_body_missing=%d "
-        "judge_failed=%d llm_stopped=%s llm_skipped=%s weaken_alerts=%d pushes_sent=%d",
+        "judge_failed=%d llm_stopped=%s llm_skipped=%s weaken_alerts=%d pushes_sent=%d "
+        "demo_cleaned=%d",
         args[0],
         today,
         result.snapshots,
@@ -405,6 +406,7 @@ def main(argv: list[str] | None = None) -> int:
         result.llm_skipped,
         result.weaken_alerts,
         result.pushes_sent,
+        result.demo_cleaned,
     )
     return 0
 

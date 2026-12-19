@@ -9,7 +9,7 @@ from tests.test_judge_service import make_position
 from tests.test_pipeline import TODAY, FakeBars, bar, open_position
 from whypoint.core.auth import CurrentUser, get_current_user
 from whypoint.demo.seed import seed_demo
-from whypoint.demo.users import cleanup_demo_users, ensure_demo_user
+from whypoint.demo.users import cleanup_demo_users, ensure_demo_user, split_cleanup_targets
 from whypoint.judge.service import enrich_pending, judge_pending
 from whypoint.main import app
 from whypoint.models import (
@@ -140,6 +140,14 @@ def test_cleanup_only_old_demo_users(session):
     assert _counts(session, "y", pids["y"]) == before_y
     assert _counts(session, "z", pids["z"]) == before_z
     assert cleanup_demo_users(session, now) == 0
+
+
+def test_split_cleanup_targets():
+    # "c" has no auth row (JWT outlived cleanup, then re-registered): must get full cleanup
+    wipe, upgraded = split_cleanup_targets(["a", "b", "c"], {"b"})
+    assert wipe == ["a", "c"]
+    assert upgraded == ["b"]
+    assert split_cleanup_targets(["a"], set()) == (["a"], [])
 
 
 def test_cleanup_failure_keeps_earlier_steps(session, monkeypatch, caplog):

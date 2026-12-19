@@ -81,3 +81,4 @@ cd web && npm run lint && npm run typecheck && npm test && npm run build
 10. **데모 계정 (계획 5)**
     1. Supabase → Authentication → Sign In / Providers → **Anonymous sign-ins**를 켠다. IP당 속도 제한은 기본값을 유지한다.
     2. 마이그레이션 0007(`demo_users`)은 Render 배포 때 `alembic upgrade head`로 적용된다.
+    3. **배포 순서** — 파이프라인의 포지션 조회가 `demo_users`를 참조하므로 마이그레이션 0007이 먼저 적용돼 있어야 한다. 파이프라인이 도는 08:07·16:37 KST를 피해 머지하고, 다음 실행 전에 Render 배포(`alembic upgrade head`)가 끝났는지 확인한다.

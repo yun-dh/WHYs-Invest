@@ -88,7 +88,7 @@ def seed_demo(session: Session, user_id: str, today: date) -> bool:
         [TradeRow("buy", today - timedelta(days=20), 70_000, 10)],
         ["earnings"],
         "다음 분기 실적이 반도체 회복으로 좋아질 거라 보고 샀다.",
-        SellRule(chart_preset="below_ma20", notify_on_weaken=True),
+        SellRule(target_price=75_000, chart_preset="below_ma20", notify_on_weaken=True),
     )
     c = _position(
         user_id,

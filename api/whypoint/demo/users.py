@@ -35,6 +35,11 @@ def track_anonymous(
         session.commit()
 
 
+def split_cleanup_targets(ids: list[str], upgraded: set[str]) -> tuple[list[str], list[str]]:
+    """(wipe with data, only unmark). A missing auth row counts as demo, not upgraded."""
+    return [i for i in ids if i not in upgraded], [i for i in ids if i in upgraded]
+
+
 def cleanup_demo_users(
     session: Session, now: datetime, max_age: timedelta = timedelta(hours=24)
 ) -> int:
@@ -43,18 +48,18 @@ def cleanup_demo_users(
     if not ids:
         return 0
     is_pg = session.get_bind().dialect.name == "postgresql"
-    if is_pg:  # an anonymous user can upgrade in place (same id): keep their data, stop excluding
-        anon = set(
+    if is_pg:  # a user who upgraded in place (same id) keeps their data; only the marker goes
+        upgraded = set(
             session.scalars(
                 text(
                     "select id::text from auth.users"
-                    " where id = any(cast(:ids as uuid[])) and is_anonymous"
+                    " where id = any(cast(:ids as uuid[])) and not is_anonymous"
                 ),
                 {"ids": ids},
             )
         )
-        session.execute(delete(DemoUser).where(DemoUser.user_id.in_(set(ids) - anon)))
-        ids = [i for i in ids if i in anon]
+        ids, kept = split_cleanup_targets(ids, upgraded)
+        session.execute(delete(DemoUser).where(DemoUser.user_id.in_(kept)))
     for position in session.scalars(select(Position).where(Position.user_id.in_(ids))):
         session.delete(position)  # ORM cascade removes trades, cards, rules, reviews, alerts
     session.execute(delete(PushSubscription).where(PushSubscription.user_id.in_(ids)))

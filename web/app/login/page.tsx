@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { startDemo } from "@/lib/demo";
+import { DEMO_START_ERROR, startDemo } from "@/lib/demo";
 import { getSupabase } from "@/lib/supabase";
 
 export default function LoginPage() {
@@ -25,8 +25,8 @@ export default function LoginPage() {
     try {
       await startDemo();
       router.replace("/");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "데모를 시작하지 못했어요.");
+    } catch {
+      setError(DEMO_START_ERROR);
     }
   }
 

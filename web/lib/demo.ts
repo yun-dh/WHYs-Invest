@@ -10,10 +10,16 @@ export const isDemoUser = (user: { is_anonymous?: boolean } | null | undefined):
 export const shouldReseed = (isDemo: boolean, count: number, alreadyTried: boolean): boolean =>
   isDemo && count === 0 && !alreadyTried;
 
+export const DEMO_START_ERROR = "데모를 시작하지 못했어요. 잠시 후 다시 시도해 주세요.";
+
 export async function startDemo(): Promise<void> {
-  const { error } = await getSupabase().auth.signInAnonymously();
-  if (error) throw error;
-  await apiFetch("/demo/seed", { method: "POST" });
+  try {
+    const { error } = await getSupabase().auth.signInAnonymously();
+    if (error) throw error;
+    await apiFetch("/demo/seed", { method: "POST" });
+  } catch {
+    throw new Error(DEMO_START_ERROR);
+  }
 }
 
 export function useIsDemo(): boolean {

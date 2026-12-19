@@ -6,11 +6,12 @@ from sqlalchemy.orm import Session
 
 from whypoint.alerts.weaken import WEAKEN_KIND
 from whypoint.api.deps import CurrentUser, get_current_user, get_session
+from whypoint.demo.users import track_anonymous
 from whypoint.holdings.service import NotFound
 from whypoint.models import Alert
 from whypoint.schemas import AlertActionIn, AlertOut, UnreadCountOut
 
-router = APIRouter(prefix="/alerts", tags=["alerts"])
+router = APIRouter(prefix="/alerts", tags=["alerts"], dependencies=[Depends(track_anonymous)])
 
 LIST_LIMIT = 100
 

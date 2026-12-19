@@ -13,6 +13,7 @@ from whypoint.api.deps import (
     get_price_source,
     get_session,
 )
+from whypoint.demo.users import track_anonymous
 from whypoint.holdings.calc import avg_cost, held_qty, return_pct
 from whypoint.holdings.service import (
     delete_position,
@@ -38,7 +39,7 @@ from whypoint.schemas import (
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/positions", tags=["positions"])
+router = APIRouter(prefix="/positions", tags=["positions"], dependencies=[Depends(track_anonymous)])
 
 
 def safe_prices(source: PriceSource, codes: list[str]) -> dict[str, int]:

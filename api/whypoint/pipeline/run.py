@@ -20,6 +20,7 @@ from whypoint.alerts.rules import RuleSpec, evaluate
 from whypoint.alerts.weaken import create_weaken_alerts, parse_since
 from whypoint.core.config import get_settings
 from whypoint.core.db import make_engine
+from whypoint.demo.users import not_demo_position
 from whypoint.disclosures.rules import important_label
 from whypoint.holdings.calc import avg_cost
 from whypoint.holdings.service import trade_rows
@@ -197,7 +198,9 @@ def _run_steps(
     if mode not in MODES:
         raise ValueError(f"mode must be one of {', '.join(MODES)}")
 
-    positions = session.scalars(select(Position).where(Position.status == "open")).all()
+    positions = session.scalars(
+        select(Position).where(Position.status == "open", not_demo_position())
+    ).all()
     by_code: dict[str, list[Position]] = defaultdict(list)
     for position in positions:
         by_code[position.stock_code].append(position)

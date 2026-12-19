@@ -3,10 +3,11 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from whypoint.api.deps import CurrentUser, get_current_user, get_session
+from whypoint.demo.users import track_anonymous
 from whypoint.models import PushSubscription
 from whypoint.schemas import PushSubscriptionIn, PushUnsubscribeIn
 
-router = APIRouter(prefix="/push", tags=["push"])
+router = APIRouter(prefix="/push", tags=["push"], dependencies=[Depends(track_anonymous)])
 
 
 @router.post("/subscriptions", status_code=204)

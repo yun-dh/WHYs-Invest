@@ -12,6 +12,7 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from whypoint.demo.users import not_demo_position
 from whypoint.judge.core import JUDGE_PROMPT_VERSION, ReasonInput, enrich_reason, judge_text
 from whypoint.judge.llm import LlmClient, LlmError
 from whypoint.judge.verify import is_candidate
@@ -89,7 +90,9 @@ class JudgeResult:
 
 
 def _open_positions(session: Session) -> list[Position]:
-    return list(session.scalars(select(Position).where(Position.status == "open")))
+    return list(
+        session.scalars(select(Position).where(Position.status == "open", not_demo_position()))
+    )
 
 
 def _reason_input(card: ReasonCard) -> ReasonInput:

@@ -103,12 +103,15 @@ def test_ensure_demo_user_survives_lost_race(engine, session):
     assert session.get(Stock, "999999") is not None
 
 
-def _counts(session, uid):
-    return [
+def _counts(session, uid, pids):
+    """Rows of every table for one user; children are keyed by the given position ids, so
+    orphans left behind by a broken cascade are still counted."""
+    own = [
         session.query(m).filter_by(user_id=uid).count()
-        for m in (Position, PushSubscription, DemoUser)
-    ] + [
-        session.query(m).join(Position).filter(Position.user_id == uid).count()
+        for m in (Position, PushSubscription, DemoUser, Alert)
+    ]
+    return own + [
+        session.query(m).filter(m.position_id.in_(pids)).count()
         for m in (Trade, ReasonCard, SellRule, Alert, SellReview)
     ]
 
@@ -126,15 +129,16 @@ def test_cleanup_only_old_demo_users(session):
         )
     open_position(session, "z", "000660")
     session.commit()
-    before_y, before_z = _counts(session, "y"), _counts(session, "z")
-    assert all(n > 0 for n in _counts(session, "x")[:3])
+    pids = {u: [p for (p,) in session.query(Position.id).filter_by(user_id=u)] for u in "xyz"}
+    before_y, before_z = _counts(session, "y", pids["y"]), _counts(session, "z", pids["z"])
+    assert all(n > 0 for n in _counts(session, "x", pids["x"])[:3])
 
     assert cleanup_demo_users(session, now) == 1
     session.commit()
 
-    assert _counts(session, "x") == [0] * 8
-    assert _counts(session, "y") == before_y
-    assert _counts(session, "z") == before_z
+    assert _counts(session, "x", pids["x"]) == [0] * 9
+    assert _counts(session, "y", pids["y"]) == before_y
+    assert _counts(session, "z", pids["z"]) == before_z
     assert cleanup_demo_users(session, now) == 0
 
 

@@ -42,11 +42,24 @@ def cleanup_demo_users(
     ids = list(session.scalars(select(DemoUser.user_id).where(DemoUser.created_at < now - max_age)))
     if not ids:
         return 0
+    is_pg = session.get_bind().dialect.name == "postgresql"
+    if is_pg:  # an anonymous user can upgrade in place (same id): keep their data, stop excluding
+        anon = set(
+            session.scalars(
+                text(
+                    "select id::text from auth.users"
+                    " where id = any(cast(:ids as uuid[])) and is_anonymous"
+                ),
+                {"ids": ids},
+            )
+        )
+        session.execute(delete(DemoUser).where(DemoUser.user_id.in_(set(ids) - anon)))
+        ids = [i for i in ids if i in anon]
     for position in session.scalars(select(Position).where(Position.user_id.in_(ids))):
         session.delete(position)  # ORM cascade removes trades, cards, rules, reviews, alerts
     session.execute(delete(PushSubscription).where(PushSubscription.user_id.in_(ids)))
     session.execute(delete(DemoUser).where(DemoUser.user_id.in_(ids)))
-    if session.get_bind().dialect.name == "postgresql":
+    if is_pg and ids:
         session.execute(
             text("delete from auth.users where id = any(cast(:ids as uuid[])) and is_anonymous"),
             {"ids": ids},

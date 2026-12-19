@@ -236,3 +236,17 @@ def test_candidate_field_matches_is_candidate(tmp_path, monkeypatch, conf, expec
     assert _run(monkeypatch, llm, inp, out) == 0
     line = _lines(out)[0]
     assert line["quote_verified"] is True and line["candidate"] is expected
+
+
+def test_dry_run_creates_missing_out_dir(tmp_path, monkeypatch):
+    inp, _ = _setup(tmp_path)
+    out = tmp_path / "new" / "dir" / "x.jsonl"
+    assert _run(monkeypatch, FakeLlm(), inp, out, "--dry-run") == 0
+    assert out.exists()
+
+
+def test_refused_run_creates_no_out_dir(tmp_path, monkeypatch):
+    inp, _ = _setup(tmp_path)
+    out = tmp_path / "new" / "dir" / "x.jsonl"
+    assert _run(monkeypatch, FakeLlm(), inp, out, "--max-calls", "1") == 2
+    assert not out.parent.exists()

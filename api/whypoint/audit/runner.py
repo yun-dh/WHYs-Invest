@@ -175,6 +175,7 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
         if llm is None:
             return _refuse(f"no API key for provider {provider}")
 
+    args.out.parent.mkdir(parents=True, exist_ok=True)  # after prechecks: a refusal creates nothing
     with args.out.open("w", encoding="utf-8") as out:
         for x in prior_raw:
             out.write(x + "\n")

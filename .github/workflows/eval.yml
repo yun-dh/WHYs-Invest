@@ -8,6 +8,8 @@ name: eval
 # and need human approval gate 2 before dry_run=false. dry_run defaults to true and never
 # receives an API key or spends money; max_calls=0 is refused by the pre-check.
 # The legacy `split` run now also needs dry_run=false (it is skipped while dry_run is true).
+# Keep this workflow workflow_dispatch-only: under any other trigger inputs.dry_run is empty,
+# `!inputs.dry_run` is true, and the paid path would run.
 # To continue an interrupted audit run, pass its run id as resume_run_id.
 on:
   workflow_dispatch:
@@ -68,7 +70,8 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
           JUDGE_MODEL: ${{ vars.JUDGE_MODEL }}
-        run: python eval/run_eval.py --split "${{ inputs.split }}" --model "$JUDGE_MODEL"
+          SPLIT: ${{ inputs.split }}
+        run: python eval/run_eval.py --split "$SPLIT" --model "$JUDGE_MODEL"
       - name: Download previous results
         if: inputs.audit_input != '' && inputs.resume_run_id != ''
         uses: actions/download-artifact@v4

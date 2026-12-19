@@ -1,9 +1,11 @@
 import pytest
+from sqlalchemy.orm import Session
 
 from tests.conftest import FakeDart, FakeLlm
 from tests.test_judge_service import make_position
 from tests.test_pipeline import TODAY, FakeBars, open_position
 from whypoint.core.auth import CurrentUser, get_current_user
+from whypoint.demo.users import ensure_demo_user
 from whypoint.judge.service import enrich_pending, judge_pending
 from whypoint.main import app
 from whypoint.models import DemoUser, Stock
@@ -54,3 +56,32 @@ def test_judge_skips_demo_positions(session):
     enrich_pending(session, llm, "m")
     judge_pending(session, llm, "m", FakeDart({}), TODAY, 7, 8000)
     assert llm.calls == []
+
+
+def test_ensure_demo_user_is_idempotent(session):
+    first = ensure_demo_user(session, "anon-1")
+    assert ensure_demo_user(session, "anon-1") is first
+    session.commit()
+    assert session.query(DemoUser).count() == 1
+
+
+def test_ensure_demo_user_survives_lost_race(engine, session):
+    session.add(Stock(code="999999", name="x", market="KOSPI"))  # pending work must survive
+    real_get = session.get
+    calls = []
+
+    def racy_get(model, key):
+        result = real_get(model, key)
+        if not calls:  # first check sees no row; the other request inserts before our insert
+            calls.append(1)
+            with Session(engine) as other:
+                other.add(DemoUser(user_id=key))
+                other.commit()
+        return result
+
+    session.get = racy_get
+    demo = ensure_demo_user(session, "anon-1")
+    session.commit()
+    assert demo.user_id == "anon-1"
+    assert session.query(DemoUser).count() == 1
+    assert session.get(Stock, "999999") is not None

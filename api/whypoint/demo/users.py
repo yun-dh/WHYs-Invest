@@ -1,5 +1,6 @@
 from fastapi import Depends
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from whypoint.core.auth import CurrentUser, get_current_user
@@ -10,13 +11,16 @@ from whypoint.models import DemoUser, Position
 def ensure_demo_user(session: Session, user_id: str) -> DemoUser:
     demo = session.get(DemoUser, user_id)
     if demo is None:
-        demo = DemoUser(user_id=user_id)
-        session.add(demo)
-        session.flush()
+        try:
+            with session.begin_nested():  # savepoint: a lost race must not undo the caller's work
+                demo = DemoUser(user_id=user_id)
+                session.add(demo)
+        except IntegrityError:  # another request inserted it first
+            demo = session.get(DemoUser, user_id)
     return demo
 
 
-def not_demo_position():
+def not_demo_position() -> ColumnElement[bool]:
     return Position.user_id.not_in(select(DemoUser.user_id))
 
 

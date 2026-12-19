@@ -238,3 +238,26 @@ def test_gen_batches_shapes():
     assert len(gen_batches("C", rows, {}, [], 2)) == 2
     d = gen_batches("D1", rows, {}, ["r0", "r1"], 15)[0]
     assert set(d[0]) == {"source_id", "memo", "style"}
+
+
+def test_rebuilding_batches_keeps_outputs(tmp_path):
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[2] / "eval" / "audit" / "make_variants.py"
+    spec = importlib.util.spec_from_file_location("make_variants", path)
+    mv = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mv)
+    for name in ("gen_B_01.jsonl", "gen_B_09.jsonl", "gen_B_01.out.jsonl",
+                 "verify_B_01.jsonl", "verify_B_01.out.jsonl", "gen_C_01.jsonl"):
+        (tmp_path / name).write_text("{}\n")
+    mv._clear_batches(tmp_path, "gen", "B")
+    mv._clear_batches(tmp_path, "verify", "B")
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "gen_B_01.out.jsonl", "gen_C_01.jsonl", "verify_B_01.out.jsonl"]
+
+
+def test_non_dict_generation_output_is_value_error():
+    rows = [_row("r0")]
+    gin = _flat(gen_batches("B", rows, _split(["r0"]), [], 9))
+    with pytest.raises(ValueError):
+        accept("B", gin, ["oops"], [], [], rows, _split(["r0"]))

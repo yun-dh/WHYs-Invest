@@ -74,7 +74,8 @@ def _verify_items(family: str, gen_outputs: list[dict],
             item = {"memo": by[i]["reason"]["memo"], "types": by[i]["reason"]["types"],
                     "title": by[j]["title"], "body": by[j]["body"]}
         else:
-            if o.get("skip") or o.get("source_id") not in by or not _valid_gen(family, o):
+            if (not isinstance(o, dict) or o.get("skip") or o.get("source_id") not in by
+                    or not _valid_gen(family, o)):
                 continue
             key, b = o["source_id"], by[o["source_id"]]
             if family == "B":
@@ -172,7 +173,7 @@ def accept(family: str, gen_inputs: list[dict], gen_outputs: list[dict], verify_
     gin = {g["source_id"]: g for g in gen_inputs}
     outs: dict[str, dict] = {}
     for o in gen_outputs:
-        sid = o.get("source_id")
+        sid = o.get("source_id") if isinstance(o, dict) else None
         if sid not in gin or sid in outs:
             raise ValueError("unknown or duplicate source_id in generation output")
         outs[sid] = o

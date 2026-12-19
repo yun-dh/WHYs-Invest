@@ -54,8 +54,9 @@ def cmd_deterministic() -> None:
     print(f"a_candidates={len(cands)} d_sample={len(sample)}")
 
 
-def _clear(work: Path, pattern: str) -> None:
-    for f in work.glob(pattern):
+def _clear_batches(work: Path, kind: str, fam: str) -> None:
+    """Delete stale batch inputs only; the exact glob must not match *.out.jsonl outputs."""
+    for f in work.glob(f"{kind}_{fam}_[0-9][0-9].jsonl"):
         f.unlink()
 
 
@@ -72,7 +73,7 @@ def cmd_gen_batches(fam: str) -> None:
     rows, split, work = _context()
     sample = json.loads((work / "d_sample.json").read_text(encoding="utf-8"))
     batches = exam.gen_batches(fam, rows, split, sample, exam.GEN_SIZE[fam])
-    _clear(work, f"gen_{fam}_[0-9][0-9]*.jsonl")
+    _clear_batches(work, "gen", fam)
     for n, b in enumerate(batches, 1):
         write_jsonl(work / f"gen_{fam}_{n:02d}.jsonl", b)
     print(f"{fam}: {sum(map(len, batches))} items in {len(batches)} batches")
@@ -83,7 +84,7 @@ def cmd_verify_batches(fam: str) -> None:
     gen = (read_jsonl(work / "a_candidates.jsonl") if fam == "A"
            else _read_all(work, f"gen_{fam}_[0-9][0-9].out.jsonl"))
     batches = exam.verify_batches(fam, gen, rows, exam.VERIFY_SIZE[fam])
-    _clear(work, f"verify_{fam}_[0-9][0-9]*.jsonl")
+    _clear_batches(work, "verify", fam)
     for n, b in enumerate(batches, 1):
         write_jsonl(work / f"verify_{fam}_{n:02d}.jsonl", b)
     (work / f"verify_{fam}_map.json").write_text(

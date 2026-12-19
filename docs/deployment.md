@@ -78,3 +78,6 @@ cd web && npm run lint && npm run typecheck && npm test && npm run build
    2. `Private Key`는 GitHub Secrets의 `VAPID_PRIVATE_KEY`에, `Public Key`는 Vercel의 `NEXT_PUBLIC_VAPID_PUBLIC_KEY`에 넣고 웹을 다시 배포한다. GitHub Variables에 `VAPID_SUBJECT`(예: `https://whys-invest.vercel.app`, 기본값과 같다)를 추가한다. 비공개 키는 채팅·이슈·커밋에 붙여 넣지 않는다.
    3. **배포 순서** — 마이그레이션 0005(`push_subscriptions` 테이블, `alerts.pushed_at`과 기존 알림 backfill)가 필요하다. 파이프라인이 도는 08:07·16:37 KST를 피해 머지하고, 다음 실행 전에 Render 배포(`alembic upgrade head`)가 끝났는지 확인한다. 키를 넣기 전에 만들어진 알림은 설계상 푸시하지 않는다(키가 없는 실행은 보내지 않고 발송 완료로만 표시한다).
    4. 켜고 끄기는 알림 화면의 버튼으로 한다. 같은 포지션의 알림은 한 번의 실행에 푸시 1개로 묶이고, 로그의 `pushes_sent`로 확인한다.
+10. **데모 계정 (계획 5)**
+    1. Supabase → Authentication → Sign In / Providers → **Anonymous sign-ins**를 켠다. IP당 속도 제한은 기본값을 유지한다.
+    2. 마이그레이션 0007(`demo_users`)은 Render 배포 때 `alembic upgrade head`로 적용된다.

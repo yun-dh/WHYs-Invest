@@ -1,9 +1,12 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { startDemo } from "@/lib/demo";
 import { getSupabase } from "@/lib/supabase";
 
 export default function LoginPage() {
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -15,6 +18,16 @@ export default function LoginPage() {
       options: { redirectTo: window.location.origin },
     });
     if (error) setError(error.message);
+  }
+
+  async function enterDemo() {
+    setError(null);
+    try {
+      await startDemo();
+      router.replace("/");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "데모를 시작하지 못했어요.");
+    }
   }
 
   async function sendMagicLink(event: FormEvent) {
@@ -44,6 +57,14 @@ export default function LoginPage() {
         className="rounded-sm bg-ink px-4 py-3 text-sm font-medium text-paper"
       >
         Google로 계속하기
+      </button>
+
+      <button
+        type="button"
+        onClick={enterDemo}
+        className="rounded-sm border border-muted/50 px-4 py-3 text-sm"
+      >
+        데모로 둘러보기
       </button>
 
       <form onSubmit={sendMagicLink} className="flex flex-col gap-2">

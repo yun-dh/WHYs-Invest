@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { AuthGate } from "@/components/AuthGate";
 import { PositionCard } from "@/components/PositionCard";
+import { shouldReseed, useIsDemo } from "@/lib/demo";
+import { apiFetch } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import type { PositionListItem } from "@/lib/types";
 
@@ -11,7 +14,16 @@ import type { PositionListItem } from "@/lib/types";
 const isFlagged = (i: PositionListItem) => i.reason_status === "review" || i.unread_alerts > 0;
 
 function Holdings() {
-  const { data, error, loading } = useApi<PositionListItem[]>("/positions");
+  const { data, error, loading, reload } = useApi<PositionListItem[]>("/positions");
+  const demo = useIsDemo();
+  const tried = useRef(false);
+
+  // 정리 뒤에도 토큰이 살아 있는 데모 세션: 빈 목록이면 한 번만 다시 시드한다.
+  useEffect(() => {
+    if (!data || !shouldReseed(demo, data.length, tried.current)) return;
+    tried.current = true;
+    apiFetch("/demo/seed", { method: "POST" }).then(reload, () => {});
+  }, [data, demo, reload]);
 
   return (
     <main className="mx-auto w-full max-w-xl flex-1 px-4 py-6">

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useIsDemo } from "@/lib/demo";
 import { getSupabase } from "@/lib/supabase";
 import { useApi } from "@/lib/useApi";
 
@@ -16,9 +17,15 @@ export function AppHeader() {
   // A failed count just hides the badge; the link still works.
   const unread = useApi<{ count: number }>("/alerts/unread-count").data?.count ?? 0;
   const path = usePathname();
+  const demo = useIsDemo();
 
   return (
     <header className="mb-5">
+      {demo && (
+        <p className="mb-3 border border-rule px-3 py-1.5 text-xs text-muted">
+          데모 계정입니다 · 준비된 예시 데이터
+        </p>
+      )}
       <div className="flex items-baseline justify-between">
         <span className="text-2xl font-semibold tracking-tight">WHYs Invest</span>
         <button
@@ -26,7 +33,7 @@ export function AppHeader() {
           onClick={() => void getSupabase().auth.signOut()}
           className="text-sm text-muted underline underline-offset-2"
         >
-          로그아웃
+          {demo ? "나가기" : "로그아웃"}
         </button>
       </div>
       <nav className="mt-3 flex gap-5 border-b border-rule text-sm">

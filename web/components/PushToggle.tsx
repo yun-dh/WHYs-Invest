@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import { useIsDemo } from "@/lib/demo";
 import { type PushUiState, pushState, urlBase64ToUint8Array } from "@/lib/pushState";
 
 const KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
@@ -48,6 +49,7 @@ export function PushToggle() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [notice, setNotice] = useState(false);
+  const demo = useIsDemo();
 
   useEffect(() => {
     void readState().then(setState);
@@ -99,7 +101,7 @@ export function PushToggle() {
     setBusy(false);
   }
 
-  if (state === null) return null;
+  if (demo || state === null) return null;
   const btn = "rounded-sm border border-rule px-3 py-1.5 text-xs disabled:opacity-50";
 
   return (

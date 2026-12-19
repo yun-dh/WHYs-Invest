@@ -21,7 +21,9 @@ DEMO_WEAKEN = {
     "title": "단일판매ㆍ공급계약해지",
     "url": "https://dart.fss.or.kr/dsp/viewer.do?rcpNo=20251217800800",
     "published": date(2025, 12, 17),
-    "quote": "거래 상대방의 일부 EV모델 생산 중단 결정 및 이에 따른 계약 해지 통보에 따른 사항입니다",
+    "quote": (
+        "거래 상대방의 일부 EV모델 생산 중단 결정 및 이에 따른 계약 해지 통보에 따른 사항입니다"
+    ),
 }
 
 

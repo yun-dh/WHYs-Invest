@@ -171,6 +171,16 @@ class PushSubscription(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+class DemoUser(Base):
+    """Marks an anonymous visitor whose data is sample data (excluded from the pipeline)."""
+
+    __tablename__ = "demo_users"
+
+    user_id: Mapped[str] = mapped_column(String, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    seeded: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 class PriceSnapshot(Base):
     """Append-only log of the latest daily bar seen by each pipeline run."""
 

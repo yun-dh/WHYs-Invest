@@ -5,6 +5,7 @@ from sqlalchemy.exc import IntegrityError
 
 from whypoint.models import (
     Alert,
+    DemoUser,
     Judgment,
     NewsItem,
     Position,
@@ -29,9 +30,7 @@ def _position(user_id, code="005930", status="open"):
 def test_position_with_trades_and_reason_roundtrip(session, user_id):
     _stock(session)
     position = _position(user_id)
-    position.trades.append(
-        Trade(side="buy", traded_at=date(2026, 12, 1), price=1000, qty=10)
-    )
+    position.trades.append(Trade(side="buy", traded_at=date(2026, 12, 1), price=1000, qty=10))
     position.reason_cards.append(
         ReasonCard(version=1, types=["earnings"], keywords=[], status="keep")
     )
@@ -237,3 +236,12 @@ def test_deleting_position_deletes_judgments_of_its_reason_cards(session, user_i
 
     assert session.query(Judgment).count() == 0
     assert session.query(NewsItem).count() == 1
+
+
+def test_demo_user_defaults(session):
+    session.add(DemoUser(user_id="u"))
+    session.commit()
+    session.expire_all()
+    row = session.get(DemoUser, "u")
+    assert row.seeded is False
+    assert row.created_at is not None

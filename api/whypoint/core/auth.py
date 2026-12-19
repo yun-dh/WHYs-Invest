@@ -16,6 +16,7 @@ AUDIENCE = "authenticated"
 @dataclass(frozen=True)
 class CurrentUser:
     id: str
+    is_anonymous: bool = False
 
 
 @lru_cache
@@ -68,4 +69,4 @@ def get_current_user(
         logger.info("Rejected token: %s", exc)
         raise _unauthorized() from exc
 
-    return CurrentUser(id=str(claims["sub"]))
+    return CurrentUser(id=str(claims["sub"]), is_anonymous=bool(claims.get("is_anonymous", False)))

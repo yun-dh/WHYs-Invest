@@ -18,7 +18,7 @@ def make_app(settings: Settings, jwk_client=None) -> TestClient:
 
     @app.get("/me")
     def me(user: CurrentUser = Depends(get_current_user)):
-        return {"id": user.id}
+        return {"id": user.id, "is_anonymous": user.is_anonymous}
 
     app.dependency_overrides[get_settings] = lambda: settings
     if jwk_client is not None:
@@ -28,8 +28,8 @@ def make_app(settings: Settings, jwk_client=None) -> TestClient:
     return TestClient(app)
 
 
-def token(secret=SECRET, sub="user-1", aud="authenticated", exp_in=300, alg="HS256"):
-    payload = {"sub": sub, "aud": aud, "exp": int(time.time()) + exp_in}
+def token(secret=SECRET, sub="user-1", aud="authenticated", exp_in=300, alg="HS256", **extra):
+    payload = {"sub": sub, "aud": aud, "exp": int(time.time()) + exp_in, **extra}
     return jwt.encode(payload, secret, algorithm=alg)
 
 
@@ -45,7 +45,13 @@ def hs_client():
 def test_valid_token_returns_sub(hs_client):
     response = hs_client.get("/me", headers=bearer(token(sub="abc-123")))
     assert response.status_code == 200
-    assert response.json() == {"id": "abc-123"}
+    assert response.json() == {"id": "abc-123", "is_anonymous": False}
+
+
+def test_anonymous_claim(hs_client):
+    anon = hs_client.get("/me", headers=bearer(token(is_anonymous=True))).json()
+    assert anon["is_anonymous"] is True
+    assert hs_client.get("/me", headers=bearer(token())).json()["is_anonymous"] is False
 
 
 def test_missing_header_401(hs_client):
@@ -89,7 +95,10 @@ def test_jwks_mode_verifies_with_the_signing_key_from_the_client():
         Settings(supabase_jwks_url="https://example.test/jwks.json"), jwk_client=fake_client
     )
     good = token(secret=private_key, sub="rsa-user", alg="RS256")
-    assert client.get("/me", headers=bearer(good)).json() == {"id": "rsa-user"}
+    assert client.get("/me", headers=bearer(good)).json() == {
+        "id": "rsa-user",
+        "is_anonymous": False,
+    }
 
     other_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     forged = token(secret=other_key, alg="RS256")

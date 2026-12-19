@@ -1,7 +1,17 @@
 import json
 from pathlib import Path
 
-from whypoint.audit.data import hash_order, load_dev, make_row, make_split, to_original, write_jsonl
+import pytest
+
+from whypoint.audit.data import (
+    hash_order,
+    load_dev,
+    make_row,
+    make_split,
+    split_by_partition,
+    to_original,
+    write_jsonl,
+)
 from whypoint.judge.evalset import LABELS, load_rows
 
 REPO = Path(__file__).resolve().parents[2]
@@ -49,3 +59,13 @@ def test_variant_row_parses_with_evalset(tmp_path):
     write_jsonl(tmp_path / "x.jsonl", [v, o])
     got = load_rows(tmp_path / "x.jsonl")
     assert got[0].body == "new" and got[0].title == "t" and got[1].reason.memo == "m"
+
+
+def test_split_by_partition():
+    rows = [{"id": "a", "partition": "tuning"}, {"id": "b", "partition": "holdout"}]
+    recs = [{"id": "a", "repeat": 0}, {"id": "b", "repeat": 0}, {"id": "a", "repeat": 1}]
+    out = split_by_partition(recs, rows)
+    assert [r["repeat"] for r in out["tuning"]] == [0, 1]
+    assert [r["id"] for r in out["holdout"]] == ["b"]
+    with pytest.raises(ValueError):
+        split_by_partition([{"id": "zzz"}], rows)

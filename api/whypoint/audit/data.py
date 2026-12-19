@@ -69,3 +69,14 @@ def make_row(base: dict, *, id: str, family: str, expected: str | None, partitio
             "draft_label": None, "draft_quote": None, "human_label": None, "reviewed": False,
             "source_id": source_id, "disclosure_source_id": disclosure_source_id, "family": family,
             "expected": expected, "partition": partition, "tags": tags or {}, "synthetic": True}
+
+
+def split_by_partition(records: list[dict], rows: list[dict]) -> dict[str, list[dict]]:
+    """Route result lines to the partition of their input row; an unknown id is an error."""
+    part = {r["id"]: r["partition"] for r in rows}
+    out: dict[str, list[dict]] = {"tuning": [], "holdout": []}
+    for rec in records:
+        if rec["id"] not in part:
+            raise ValueError("result id not in input rows")
+        out[part[rec["id"]]].append(rec)
+    return out

@@ -3,6 +3,12 @@ name: eval
 # Manual only: scores the deployed judge model (vars.JUDGE_MODEL via vars.LLM_PROVIDER) on the
 # labeled eval set in eval/data. Each run spends API credit (one judge call per usable row).
 # The test split is for the 3b decision only and must be run once; see eval/README.md.
+#
+# Audit runs (audit_input set) run eval/run_judge.py on an eval/audit/data file. They are PAID
+# and need human approval gate 2 before dry_run=false. dry_run defaults to true and never
+# receives an API key or spends money; max_calls=0 is refused by the pre-check.
+# The legacy `split` run now also needs dry_run=false (it is skipped while dry_run is true).
+# To continue an interrupted audit run, pass its run id as resume_run_id.
 on:
   workflow_dispatch:
     inputs:
@@ -14,11 +20,39 @@ on:
         options:
           - dev
           - test
+      audit_input:
+        description: "Audit input JSONL (e.g. eval/audit/data/originals.jsonl); empty = normal eval"
+        required: false
+        default: ""
+        type: string
+      repeat:
+        description: "Audit: repeats per row"
+        required: false
+        default: "1"
+        type: string
+      max_calls:
+        description: "Audit: call cap (0 is refused, so forgetting costs nothing)"
+        required: false
+        default: "0"
+        type: string
+      dry_run:
+        description: "No API key, no spend. Set false only after gate 2 approval"
+        required: false
+        default: true
+        type: boolean
+      resume_run_id:
+        description: "Audit: run id whose judge-results artifact to continue"
+        required: false
+        default: ""
+        type: string
 
 jobs:
   eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,9 +62,52 @@ jobs:
           cache-dependency-path: api/pyproject.toml
       - run: pip install ./api
       - name: Run eval (${{ inputs.split }})
+        if: inputs.audit_input == '' && !inputs.dry_run
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
           JUDGE_MODEL: ${{ vars.JUDGE_MODEL }}
         run: python eval/run_eval.py --split "${{ inputs.split }}" --model "$JUDGE_MODEL"
+      - name: Download previous results
+        if: inputs.audit_input != '' && inputs.resume_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.resume_run_id }}
+          github-token: ${{ github.token }}
+          name: judge-results
+          path: resume/
+      - name: Run judge on audit input
+        if: inputs.audit_input != ''
+        timeout-minutes: 100
+        env:
+          # Keys are empty during dry-run so a dry-run can never spend or even read a key.
+          ANTHROPIC_API_KEY: ${{ !inputs.dry_run && secrets.ANTHROPIC_API_KEY || '' }}
+          OPENAI_API_KEY: ${{ !inputs.dry_run && secrets.OPENAI_API_KEY || '' }}
+          LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
+          JUDGE_MODEL: ${{ vars.JUDGE_MODEL }}
+          AUDIT_INPUT: ${{ inputs.audit_input }}
+          REPEAT: ${{ inputs.repeat }}
+          MAX_CALLS: ${{ inputs.max_calls }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+        run: |
+          set -euo pipefail
+          args=(--input "$AUDIT_INPUT" --out out/judge-results.jsonl --repeat "$REPEAT" --max-calls "$MAX_CALLS")
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run --model "${JUDGE_MODEL:-unset}")
+          else
+            : "${JUDGE_MODEL:?JUDGE_MODEL is empty}"
+            args+=(--model "$JUDGE_MODEL")
+          fi
+          if [ -n "$RESUME_RUN_ID" ]; then
+            args+=(--resume resume/judge-results.jsonl)
+          fi
+          python eval/run_judge.py "${args[@]}"
+      - name: Upload judge results
+        if: always() && inputs.audit_input != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: judge-results
+          path: out/judge-results.jsonl
+          retention-days: 30

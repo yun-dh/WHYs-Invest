@@ -1,14 +1,30 @@
+import logging
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from sqlalchemy.orm import Session
 
 from tests.conftest import FakeDart, FakeLlm
 from tests.test_judge_service import make_position
-from tests.test_pipeline import TODAY, FakeBars, open_position
+from tests.test_pipeline import TODAY, FakeBars, bar, open_position
 from whypoint.core.auth import CurrentUser, get_current_user
-from whypoint.demo.users import ensure_demo_user
+from whypoint.demo.seed import seed_demo
+from whypoint.demo.users import cleanup_demo_users, ensure_demo_user
 from whypoint.judge.service import enrich_pending, judge_pending
 from whypoint.main import app
-from whypoint.models import DemoUser, Stock
+from whypoint.models import (
+    Alert,
+    DemoUser,
+    Position,
+    PriceSnapshot,
+    PushSubscription,
+    ReasonCard,
+    SellReview,
+    SellRule,
+    Stock,
+    Trade,
+)
+from whypoint.pipeline import run as run_module
 from whypoint.pipeline.run import run_pipeline
 
 BUY = {"stock_code": "005930", "traded_at": "2026-01-01", "price": 1000, "qty": 10}
@@ -85,3 +101,53 @@ def test_ensure_demo_user_survives_lost_race(engine, session):
     assert demo.user_id == "anon-1"
     assert session.query(DemoUser).count() == 1
     assert session.get(Stock, "999999") is not None
+
+
+def _counts(session, uid):
+    return [
+        session.query(m).filter_by(user_id=uid).count()
+        for m in (Position, PushSubscription, DemoUser)
+    ] + [
+        session.query(m).join(Position).filter(Position.user_id == uid).count()
+        for m in (Trade, ReasonCard, SellRule, Alert, SellReview)
+    ]
+
+
+def test_cleanup_only_old_demo_users(session):
+    for code, name in [("373220", "LG"), ("005380", "현대차"), ("035420", "NAVER")]:
+        session.add(Stock(code=code, name=name, market="KOSPI"))
+    session.commit()
+    now = datetime.now(UTC)
+    for uid, age in [("x", 25), ("y", 1)]:
+        assert seed_demo(session, uid, TODAY)
+        session.get(DemoUser, uid).created_at = now - timedelta(hours=age)
+        session.add(
+            PushSubscription(user_id=uid, endpoint=f"https://push/{uid}", p256dh="k", auth="a")
+        )
+    open_position(session, "z", "000660")
+    session.commit()
+    before_y, before_z = _counts(session, "y"), _counts(session, "z")
+    assert all(n > 0 for n in _counts(session, "x")[:3])
+
+    assert cleanup_demo_users(session, now) == 1
+    session.commit()
+
+    assert _counts(session, "x") == [0] * 8
+    assert _counts(session, "y") == before_y
+    assert _counts(session, "z") == before_z
+    assert cleanup_demo_users(session, now) == 0
+
+
+def test_cleanup_failure_keeps_earlier_steps(session, monkeypatch, caplog):
+    def boom(*a, **k):
+        raise RuntimeError("SECRET")
+
+    monkeypatch.setattr(run_module, "cleanup_demo_users", boom)
+    open_position(session, "real", "000660")
+    bars = FakeBars({"000660": [bar(TODAY, 100)]})
+    caplog.set_level(logging.INFO)
+    result = run_pipeline(session, "evening", bars, TODAY)
+    assert result.snapshots == 1 and result.demo_cleaned == 0
+    assert session.query(PriceSnapshot).count() == 1
+    assert "demo cleanup aborted: RuntimeError" in caplog.text
+    assert "SECRET" not in caplog.text

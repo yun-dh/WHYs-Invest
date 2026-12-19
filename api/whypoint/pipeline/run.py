@@ -9,7 +9,7 @@ import time
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -20,7 +20,7 @@ from whypoint.alerts.rules import RuleSpec, evaluate
 from whypoint.alerts.weaken import create_weaken_alerts, parse_since
 from whypoint.core.config import get_settings
 from whypoint.core.db import make_engine
-from whypoint.demo.users import not_demo_position
+from whypoint.demo.users import cleanup_demo_users, not_demo_position
 from whypoint.disclosures.rules import important_label
 from whypoint.holdings.calc import avg_cost
 from whypoint.holdings.service import trade_rows
@@ -65,6 +65,7 @@ class RunResult:
     llm_skipped: bool = False
     weaken_alerts: int = 0
     pushes_sent: int = 0
+    demo_cleaned: int = 0
 
 
 def _alerts_for(session: Session, position: Position, history: list[Bar], as_of: date) -> int:
@@ -319,6 +320,13 @@ def run_pipeline(
         session.rollback()
         result.pushes_sent = 0
         logger.warning("push step aborted: %s", type(e).__name__)
+    try:
+        result.demo_cleaned = cleanup_demo_users(session, datetime.now(UTC))
+        session.commit()
+    except Exception as e:
+        session.rollback()
+        result.demo_cleaned = 0
+        logger.warning("demo cleanup aborted: %s", type(e).__name__)
     return result
 
 

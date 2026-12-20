@@ -13,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "api"))
 
 from whypoint.audit.data import read_jsonl, split_by_partition, write_jsonl  # noqa: E402
+from whypoint.audit.grade import grader_validity  # noqa: E402
 from whypoint.audit.score import (  # noqa: E402
     latest_ok,
     orig_candidates,
@@ -47,8 +48,10 @@ def cmd_render(root: Path = _HERE) -> None:
     outs = outcomes(
         variants, latest_ok(var_recs), orig_candidates(orig_ok, [o["id"] for o in originals])
     )
-    # validity stays None here; Task 8 wires the grader validity table
-    text = render_tables(outs, originals, orig_ok, orig_recs + var_recs, discards, None)
+    files = [root / "runs" / p / "grade.jsonl" for p in ("tuning", "holdout")]
+    grades = [g for f in files for g in read_jsonl(f)] if all(f.exists() for f in files) else None
+    validity = None if grades is None else grader_validity(grades, grades)
+    text = render_tables(outs, originals, orig_ok, orig_recs + var_recs, discards, validity)
     (root / "TABLES.md").write_text(text, encoding="utf-8")
     write_jsonl(root / "runs" / "tuning" / "misses.jsonl", tuning_misses(outs))
     print(f"TABLES.md written; tuning misses: {len(tuning_misses(outs))}")

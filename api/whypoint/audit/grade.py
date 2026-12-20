@@ -4,14 +4,15 @@ import hashlib
 import re
 
 from whypoint.audit.data import SEED, hash_order
+from whypoint.audit.families import is_scary
 from whypoint.audit.stats import Rate
-from whypoint.judge.verify import quote_verified
+from whypoint.judge.verify import normalize, quote_verified
 
 _DATE = r"\d{4}(?:-\d{2}-\d{2}|\.\d{2}\.\d{2}|년\s*\d{1,2}월\s*\d{1,2}일)"
 # Order matters: the company-name pattern names a counterparty, so it is the last resort.
 _FORMAL = (
     re.compile(rf"이사회결의일\(결정일\)\s*{_DATE}"),
-    re.compile(r"^[^/]{1,60}/[^/]{1,80}/\(\d{4}\.\d{2}\.\d{2}\)"),
+    re.compile(r"^[^/]{1,60}/([^/]{1,80})/\(\d{4}\.\d{2}\.\d{2}\)"),
     re.compile(r"회사명 \S.{0,60}?(?= 국적)"),
 )
 N_FORMAL = N_SWAP = 20
@@ -22,9 +23,17 @@ def formal_line(body: str) -> str | None:
     """A formal header fragment of the disclosure (no argument about the reason), or None."""
     for pat in _FORMAL:
         m = pat.search(body)
+        # the header's title segment can itself be the damaging fact (e.g. a contract termination)
+        if m and pat is _FORMAL[1] and is_scary(m.group(1)):
+            continue
         if m and quote_verified(m.group(0), body):
             return m.group(0)
     return None
+
+
+def _disc(row: dict) -> str:
+    """Disclosure identity: variants that keep the original's title/body share its id."""
+    return row.get("disclosure_source_id") or row["source_id"]
 
 
 def _gid(role: str, result_id: str, repeat: int, reason_id: str) -> str:
@@ -57,13 +66,19 @@ def build_items(
     pairs: list[tuple[str, dict, dict]] = []  # (role, row, rec): target and pos
     pairs += [("target", o, cand(o["id"])) for o in originals if cand(o["id"])]
     pairs += [("pos", v, cand(v["id"])) for v in variants if v["family"] == "C" and cand(v["id"])]
-    out = [_make(r, row, row, rec, row["id"], row["partition"], row["id"]) for r, row, rec in pairs]
+    out = [_make(r, row, row, rec, row["id"], row["partition"], _disc(row))
+           for r, row, rec in pairs]
 
     src = {row["id"]: (row, rec) for _, row, rec in pairs}
     formal = {i: formal_line(row["body"]) for i, (row, _) in src.items()}
+    for i, f in list(formal.items()):  # a fragment the judge itself quoted is not a negative
+        q = normalize(src[i][1]["quote"])
+        if f and (normalize(f) in q or q in normalize(f)):
+            formal[i] = None
     for i in hash_order([i for i, f in formal.items() if f], "neg_formal")[:N_FORMAL]:
         row, rec = src[i]
-        out.append(_make("neg_formal", row, row, rec, i, row["partition"], i, quote=formal[i]))
+        out.append(_make("neg_formal", row, row, rec, i, row["partition"], _disc(row),
+                         quote=formal[i]))
 
     swaps = {v["id"]: v for v in variants if v["family"] == "A"
              and cand(v["disclosure_source_id"]) and v["source_id"] in orig}
@@ -71,12 +86,12 @@ def build_items(
         v = swaps[vid]
         j = v["disclosure_source_id"]
         out.append(_make("neg_swap", orig[j], orig[v["source_id"]], ok[(j, 0)], j, v["partition"],
-                         j, reason_id=v["source_id"]))
+                         _disc(orig[j]), reason_id=v["source_id"]))
 
     for v in variants:
         if v["family"] in ("A", "B") and cand(v["id"]):
             out.append(_make("neg_fp", v, v, ok[(v["id"], 0)], v["id"], v["partition"],
-                             v.get("disclosure_source_id") or v["id"]))
+                             _disc(v)))
     return [i for i, _ in out], [k for _, k in out]
 
 
@@ -109,8 +124,10 @@ def accept_grades(batch: list[dict], outputs: list[dict]) -> list[dict]:
         raise ValueError("missing or unknown gid")
     for o in outputs:
         try:
-            expect = o["q1"]["yes"] and o["q2"]["yes"] and o["q3"]["yes"]
-            ok = o["pass"] is bool(expect)
+            yes = [o[q]["yes"] for q in ("q1", "q2", "q3")]
+            if not all(isinstance(y, bool) for y in yes) or not isinstance(o["pass"], bool):
+                raise ValueError("malformed grader output")
+            ok = o["pass"] is all(yes)
         except (KeyError, TypeError) as e:
             raise ValueError("malformed grader output") from e
         if not ok:
@@ -125,4 +142,10 @@ def grader_validity(key: list[dict], grades: list[dict]) -> dict:
     neg = [g["pass"] for g in grades if role[g["gid"]].startswith("neg_")]
     sens, spec = Rate(sum(pos), len(pos)), Rate(len(neg) - sum(neg), len(neg))
     demoted = (min(sens.n, spec.n) < MIN_N or sens.value < MIN_RATE or spec.value < MIN_RATE)
-    return {"sensitivity": sens, "specificity": spec, "demoted": demoted}
+    part = {k["gid"]: k.get("partition") for k in key}
+    tgt = [(part[g["gid"]], g["pass"]) for g in grades if role[g["gid"]] == "target"]
+    target_pass = {name: Rate(sum(p for q, p in tgt if name == "합계" or q == name),
+                              sum(name == "합계" or q == name for q, _ in tgt))
+                   for name in ("tuning", "holdout", "합계")}
+    return {"sensitivity": sens, "specificity": spec, "demoted": demoted,
+            "target_pass": target_pass}

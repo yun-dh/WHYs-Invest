@@ -146,6 +146,10 @@ def _a_rows(cands: list[dict], verdicts: dict, rows: list[dict], disc: Counter) 
     return kept
 
 
+def _squash(t: str) -> str:
+    return "".join(t.split()).casefold()  # "LG 에너지솔루션" and "Naver" must still match
+
+
 def _b_reason(gi: dict, o: dict, base: dict) -> str | None:
     """Return a discard reason for a B variant, or None."""
     q = gi.get("draft_quote")
@@ -157,7 +161,8 @@ def _b_reason(gi: dict, o: dict, base: dict) -> str | None:
     names = [k for k in o.get("pseudonyms", {}) if k] + list(KNOWN_NAMES)
     if (bc := body_company(base["body"])):
         names.append(bc)
-    return "real_name" if any(n in text for n in names) else None
+    text = _squash(text)
+    return "real_name" if any(k and k in text for k in map(_squash, names)) else None
 
 
 def accept(family: str, gen_inputs: list[dict], gen_outputs: list[dict], verify_inputs: list[dict],

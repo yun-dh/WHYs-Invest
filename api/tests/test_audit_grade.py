@@ -34,6 +34,12 @@ def test_formal_line():
     assert got == "회사명 A사"
 
 
+def test_formal_line_skips_scary_title_segment():
+    scary = "LG에너지솔루션/단일판매ㆍ공급계약 해지/(2025.12.17) 내용"
+    assert formal_line(scary) is None  # the title is the damaging fact, not a neutral header
+    assert formal_line(scary + " 회사명 A사 국적 한국") == "회사명 A사"  # falls through to rule 3
+
+
 def _anon(id):
     return id.replace("dev-", "n").replace(":", "_")
 
@@ -53,7 +59,8 @@ def _res(id, cand=True, label="weaken", quote="body of"):
 
 def _fixture(n=12):
     origs = [_row(f"dev-{i:02d}") for i in range(n)]
-    cs = [_row(f"C:dev-{i:02d}", "C", source=f"dev-{i:02d}") for i in range(n)]
+    cs = [{**_row(f"C:dev-{i:02d}", "C", source=f"dev-{i:02d}"),  # C keeps the original's text
+           "title": origs[i]["title"], "body": origs[i]["body"]} for i in range(n)]
     a = [_row(f"A:dev-{i:02d}:dev-{(i + 1) % n:02d}", "A", source=f"dev-{i:02d}",
               disc=f"dev-{(i + 1) % n:02d}") for i in range(n)]
     b = [_row(f"B:dev-{i:02d}", "B", source=f"dev-{i:02d}") for i in range(3)]
@@ -61,7 +68,7 @@ def _fixture(n=12):
     return origs, cs + a + b, latest_ok(recs)
 
 
-def test_build_items_roles_and_blind():
+def test_grade_batch_is_blind():
     origs, variants, ok = _fixture()
     items, key = build_items(origs, variants, ok)
     roles = [k["role"] for k in key]
@@ -81,6 +88,19 @@ def test_build_items_roles_and_blind():
     assert it["answer"]["quote"] == HEAD and quote_verified(it["answer"]["quote"], it["body"])
     sw = next(k for k in key if k["role"] == "neg_swap")
     assert sw["result_id"].startswith("dev-") and sw["partition"] == "tuning"
+    batches = json.dumps(grade_batches(items, key, size=5), ensure_ascii=False)
+    for w in ("role", "family", "expected", "source_id", "result_id", "dev-", "neg_", "partition",
+              "disclosure", "target"):
+        assert w not in batches
+    assert all(i["gid"] in batches for i in items)
+
+
+def test_build_items_skips_formal_negative_the_judge_quoted():
+    origs, variants, ok = _fixture(3)
+    ok[("dev-00", 0)] = _res("dev-00", quote=HEAD)
+    _, key = build_items(origs, variants, ok)
+    nf = {k["result_id"] for k in key if k["role"] == "neg_formal"}
+    assert "dev-00" not in nf and "dev-01" in nf
 
 
 def test_grade_batch_unmatched_candidates_skipped():
@@ -104,6 +124,9 @@ def test_grade_batches_separate_twins():
     for ns in list(by_res.values()) + list(by_disc.values()):
         assert len(ns) == len(set(ns))
     assert grade_batches(items, key, size=5) == batches
+    tw = [k for k in key if k["disclosure"] == "dev-00"]  # original, its C twin, and swaps
+    assert {"target", "pos", "neg_swap"} <= {k["role"] for k in tw}
+    assert len({where[k["gid"]] for k in tw}) == len(tw)
 
 
 def test_grade_batches_mix_roles():
@@ -139,6 +162,14 @@ def test_accept_grades_rules():
             accept_grades(batch, outs)
 
 
+def test_accept_grades_requires_real_booleans():
+    batch = [{"gid": "a"}]
+    for bad in (_g("a", (1, True, True), pas=True), _g("a", ("yes", True, True), pas=True),
+                _g("a", pas=1)):
+        with pytest.raises(ValueError):
+            accept_grades(batch, [bad])
+
+
 def _val(npos, pos_pass, nneg, neg_fail):
     key = [{"gid": f"p{i}", "role": "pos"} for i in range(npos)]
     key += [{"gid": f"n{i}", "role": "neg_fp"} for i in range(nneg)]
@@ -150,11 +181,19 @@ def _val(npos, pos_pass, nneg, neg_fail):
 def test_grader_validity_demotion():
     v = _val(10, 7, 10, 10)
     assert v["demoted"] is True and v["sensitivity"] == Rate(7, 10)
-    assert set(v) == {"sensitivity", "specificity", "demoted"}
+    assert set(v) == {"sensitivity", "specificity", "demoted", "target_pass"}
     assert _val(9, 9, 10, 10)["demoted"] is True
     assert _val(10, 10, 9, 9)["demoted"] is True
     assert _val(10, 8, 10, 8)["demoted"] is False
     assert _val(10, 10, 10, 7)["demoted"] is True
+
+
+def test_grader_validity_target_pass_by_partition():
+    key = [{"gid": f"t{i}", "role": "target", "partition": "tuning" if i < 4 else "holdout"}
+           for i in range(6)] + [{"gid": "p0", "role": "pos", "partition": "tuning"}]
+    gr = [{"gid": f"t{i}", "pass": i % 2 == 0} for i in range(6)] + [{"gid": "p0", "pass": True}]
+    tp = grader_validity(key, gr)["target_pass"]
+    assert tp == {"tuning": Rate(2, 4), "holdout": Rate(1, 2), "합계": Rate(3, 6)}
 
 
 def _cli():

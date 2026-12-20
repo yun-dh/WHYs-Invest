@@ -264,3 +264,16 @@ def test_validity_fixed_table_only():
     sec = text.split("## 10.")[1]
     assert "9/10 = 90.0%" in sec and "8/10 = 80.0%" in sec and "예" in sec
     assert "h-secret-9" not in text and "leak_key" not in text
+
+
+def test_validity_target_pass_aggregate_only():
+    origs, ok, outs, recs = _fixture()
+    v = {"sensitivity": Rate(9, 10), "specificity": Rate(8, 10), "demoted": True,
+         "target_pass": {"tuning": Rate(3, 4), "holdout": Rate(1, 2), "합계": Rate(4, 6),
+                         "holdout-row-h-secret-9": Rate(1, 1)}}
+    text = render_tables(outs, origs, ok, recs, {}, v)
+    sec = text.split("## 10.")[1]
+    assert "dev 통과율(보조)" in sec and "3/4 = 75.0%" in sec and "1/2 = 50.0%" in sec
+    assert "4/6 = 66.7%" in sec and "h-secret-9" not in text
+    v["demoted"] = False
+    assert "(보조)" not in render_tables(outs, origs, ok, recs, {}, v).split("## 10.")[1]

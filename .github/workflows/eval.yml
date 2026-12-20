@@ -48,6 +48,11 @@ on:
         default: ""
         type: string
 
+# One audit/eval run at a time: a second dispatch queues instead of racing the first (and its spend).
+concurrency:
+  group: eval-audit
+  cancel-in-progress: false
+
 jobs:
   eval:
     runs-on: ubuntu-latest

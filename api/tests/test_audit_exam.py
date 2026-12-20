@@ -88,6 +88,14 @@ def test_accept_b_rejects_real_name_in_memo():
     assert kept == [] and st["discarded"]["deterministic:real_name"] == 1
 
 
+@pytest.mark.parametrize("field,val", [
+    ("title", "LG 에너지솔루션 소식"), ("body", "내용 naver 사업"), ("memo", "엔 솔 보유")])
+def test_accept_b_real_name_spacing_and_case_any_field(field, val):
+    rows = [_row("r0")]
+    kept, st = _run("B", rows, [_b("r0", pseudonyms={}, **{field: val})], _split(["r0"]))
+    assert kept == [] and st["discarded"]["deterministic:real_name"] == 1
+
+
 def test_accept_b_rejects_known_company_any_prefix():
     rows = [_row("r0", body="주요사항보고서(유상증자결정) 6.4 내용 인용문")]
     kept, st = _run("B", rows, [_b("r0", memo="엔솔 보유", pseudonyms={})], _split(["r0"]))

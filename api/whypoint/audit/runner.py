@@ -161,6 +161,8 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
         return _refuse("duplicate ids in input")
     if args.resume and args.resume.resolve() == args.out.resolve():
         return _refuse("--resume and --out are the same file")
+    if not args.resume and args.out.exists() and args.out.stat().st_size > 0:
+        return _refuse("--out already has content; use --resume or a fresh path")
     prior = [json.loads(x) for x in prior_raw]
     if not {p["id"] for p in prior} <= {r.id for r in rows}:
         return _refuse("resume file has ids not in the input")
@@ -187,6 +189,7 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             print(f"est_input_tokens={round(chars * TOKENS_PER_CHAR)}")
             print(f"est_output_tokens={len(todo) * OUTPUT_TOKENS_PER_CALL}")
             print(f"worst_output_tokens={len(todo) * WORST_OUTPUT_TOKENS_PER_CALL}")
+            print(f"prior_attempts={len(prior)}")
             return 0
         s = execute(todo, llm, args.model, out, args.max_calls - len(prior))
     print(f"calls={s.calls} errors={sum(s.errors.values())} aborted={s.aborted}")

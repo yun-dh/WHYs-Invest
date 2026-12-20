@@ -396,4 +396,12 @@ def render_tables(
                 ],
             )
         )
+        tp = validity.get("target_pass") or {}  # tier-2: dev pass rate of the app's own answers
+        tag = "(보조)" if validity["demoted"] else ""
+        md.append(
+            _table(
+                ["파티션", f"dev 통과율{tag}"],
+                [[p, _fmt(tp.get(p, Rate(0, 0)))] for p in (*PARTS, "합계")],
+            )
+        )
     return "\n".join(md)

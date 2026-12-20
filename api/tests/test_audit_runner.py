@@ -167,7 +167,9 @@ def test_dry_run_no_key_no_calls(tmp_path, monkeypatch, capsys):
     lines = capsys.readouterr().out.splitlines()
     assert lines[0] == "planned_calls=6"
     assert [x.split("=")[0] for x in lines] == [
-        "planned_calls", "est_input_tokens", "est_output_tokens", "worst_output_tokens"]
+        "planned_calls", "est_input_tokens", "est_output_tokens", "worst_output_tokens",
+        "prior_attempts"]
+    assert lines[4] == "prior_attempts=0"
     assert lines[2] == f"est_output_tokens={6 * 165}"
     assert lines[3] == f"worst_output_tokens={6 * 3072}"
     assert out.exists() and out.read_text() == ""
@@ -250,3 +252,21 @@ def test_refused_run_creates_no_out_dir(tmp_path, monkeypatch):
     out = tmp_path / "new" / "dir" / "x.jsonl"
     assert _run(monkeypatch, FakeLlm(), inp, out, "--max-calls", "1") == 2
     assert not out.parent.exists()
+
+
+@pytest.mark.parametrize("extra", [(), ("--dry-run",)])
+def test_non_resume_run_refuses_nonempty_out(tmp_path, monkeypatch, extra):
+    inp, out = _setup(tmp_path)
+    out.write_text("old\n")
+    llm = FakeLlm()
+    assert _run(monkeypatch, llm, inp, out, *extra) == 2
+    assert llm.calls == 0 and out.read_text() == "old\n"
+
+
+def test_dry_run_with_resume_reports_prior_attempts(tmp_path, monkeypatch, capsys):
+    inp, out = _setup(tmp_path)
+    prior = tmp_path / "prior.jsonl"
+    write_jsonl(prior, _prior_lines(("a", 0, None), ("b", 0, "LlmError")))
+    assert _run(monkeypatch, FakeLlm(), inp, out, "--resume", str(prior), "--dry-run") == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "planned_calls=2" and lines[4] == "prior_attempts=2"

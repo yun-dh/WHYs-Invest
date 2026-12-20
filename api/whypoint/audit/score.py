@@ -3,7 +3,6 @@
 Holdout rows appear only as aggregate numbers; `tuning_misses` never includes them.
 """
 
-import json
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass
@@ -28,6 +27,7 @@ A_SUBSETS: tuple[tuple[str, Callable[["Outcome"], bool]], ...] = (
 @dataclass(frozen=True)
 class Outcome:
     id: str
+    source_id: str
     family: str
     partition: str
     tags: dict
@@ -88,6 +88,7 @@ def outcomes(
         out.append(
             Outcome(
                 id=v["id"],
+                source_id=v["source_id"],
                 family=fam,
                 partition=v["partition"],
                 tags=v.get("tags") or {},
@@ -272,7 +273,7 @@ def render_tables(
     rows = []
     for f in ("D1", "D2", "D3"):
         for p, sub in _parts(fam[f]):
-            same = [e_by_id[s] for s in {o.id.split(":", 1)[1] for o in sub} if s in e_by_id]
+            same = [e_by_id[s] for s in {o.source_id for o in sub} if s in e_by_id]
             rows.append(
                 [
                     f,
@@ -380,9 +381,19 @@ def render_tables(
     md.append(_table(["파티션", "시도 줄", "입력 토큰", "출력 토큰", "오류 타입별 수"], rows))
 
     md.append("## 10. 채점관 타당성\n")
-    md.append(
-        "미실행\n"
-        if validity is None
-        else "```json\n" + json.dumps(validity, ensure_ascii=False, indent=1) + "\n```\n"
-    )
+    if validity is None:
+        md.append("미실행\n")
+    else:  # fixed aggregate keys only; anything else in the dict is ignored on purpose
+        md.append(
+            _table(
+                ["민감도(pos 통과)", "특이도(neg 기각)", "강등"],
+                [
+                    [
+                        _fmt(validity["sensitivity"]),
+                        _fmt(validity["specificity"]),
+                        "예" if validity["demoted"] else "아니오",
+                    ]
+                ],
+            )
+        )
     return "\n".join(md)

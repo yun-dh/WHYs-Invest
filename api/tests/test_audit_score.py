@@ -13,6 +13,7 @@ from whypoint.audit.score import (
     summarize,
     tuning_misses,
 )
+from whypoint.audit.stats import Rate
 
 
 def _res(id, rep=0, label="weaken", conf=0.9, verified=True, error=None):
@@ -125,6 +126,7 @@ def test_ab_c_violation():
 def _o(id, family="A", partition="tuning", violated=True, tags=None, label="weaken", conf=0.9):
     return Outcome(
         id=id,
+        source_id=id,
         family=family,
         partition=partition,
         tags=tags or {},
@@ -148,6 +150,10 @@ def test_a_primary_subset():
     n = [summarize([o for o in rows if pred(o)], lambda o: o.violated) for _, pred in A_SUBSETS]
     assert [(r.k, r.n) for r in n] == [(1, 1), (1, 2), (1, 3)]
     assert "대표" in A_SUBSETS[0][0]
+    primary = [o for o in rows if A_SUBSETS[0][1](o)]
+    assert summarize(primary, lambda o: o.label == "weaken").k == 1  # label column
+    other = _o("1", tags=rows[0].tags, violated=False, label="support")
+    assert summarize([other], lambda o: o.label == "weaken").k == 0
 
 
 def test_misses_tuning_only():
@@ -244,3 +250,17 @@ def test_render_cli(tmp_path):
     assert [
         json.loads(x)["id"] for x in (runs / "tuning" / "misses.jsonl").read_text().splitlines()
     ] == ["C:t-1"]
+
+
+def test_validity_fixed_table_only():
+    origs, ok, outs, recs = _fixture()
+    v = {
+        "sensitivity": Rate(9, 10),
+        "specificity": Rate(8, 10),
+        "demoted": True,
+        "leak_key": "holdout-row-h-secret-9",
+    }
+    text = render_tables(outs, origs, ok, recs, {}, v)
+    sec = text.split("## 10.")[1]
+    assert "9/10 = 90.0%" in sec and "8/10 = 80.0%" in sec and "예" in sec
+    assert "h-secret-9" not in text and "leak_key" not in text

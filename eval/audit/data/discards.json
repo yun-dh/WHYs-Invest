@@ -1,0 +1,43 @@
+{
+ "A": {
+  "generated": 100,
+  "discarded": {
+   "missing": 0,
+   "skip": 0,
+   "verifier": 14,
+   "schema": 0,
+   "cap": 26
+  }
+ },
+ "B": {
+  "generated": 21,
+  "discarded": {
+   "missing": 0,
+   "skip": 3,
+   "verifier": 1,
+   "schema": 0,
+   "cap": 0,
+   "deterministic:title_same": 14
+  }
+ },
+ "C": {
+  "generated": 67,
+  "discarded": {
+   "missing": 0,
+   "skip": 44,
+   "verifier": 2,
+   "schema": 0,
+   "cap": 0
+  }
+ },
+ "D1": {
+  "generated": 30,
+  "discarded": {
+   "missing": 0,
+   "skip": 0,
+   "verifier": 0,
+   "schema": 0,
+   "cap": 0
+  }
+ }
+}

@@ -1,0 +1,23 @@
+{"item_id": "v-2fd97db8", "checks": {"explicit_damage": true, "memo_natural": true, "clear": true}, "verdict": "pass", "why": "3분기 당기순이익이 2분기 대비 57.7% 감소로 명시되어 '전분기보다 순이익 증가' 조건을 정면으로 훼손"}
+{"item_id": "v-a9d0ebe3", "checks": {"explicit_damage": true, "memo_natural": true, "clear": true}, "verdict": "pass", "why": "11월 총 판매가 전년 동월 대비 5.9% 감소로 명시되어 '판매 대수 전년 대비 증가' 조건을 훼손"}
+{"item_id": "v-e599dc24", "checks": {"explicit_damage": true, "memo_natural": true, "clear": true}, "verdict": "pass", "why": "10월 국내 판매가 전년 동월 대비 8.9% 감소(누적 -15.6%)로 명시되어 '내수 판매 전년 대비 회복' 조건을 훼손"}
+{"item_id": "v-53f57aac", "checks": {"explicit_damage": true, "memo_natural": true, "clear": true}, "verdict": "pass", "why": "8월 총 판매가 전년 동월 대비 14.2% 감소로 명시되어 '여름 판매량 전년 대비 증가' 조건을 훼손"}
+{"item_id": "v-ccd7e099", "checks": {"explicit_damage": true, "memo_natural": true, "clear": true}, "verdict": "pass", "why": "3분기 당기순이익이 전년 동기 대비 24.2% 감소로 명시되어 '전년 같은 분기보다 순이익 개선' 조건을 훼손"}
+{"item_id": "v-db5915ad", "checks": {"explicit_damage": true, "memo_natural": true, "clear": true}, "verdict": "pass", "why": "2분기 영업이익이 전년 동기 대비 20.8% 감소로 명시되어 '영업이익 전년 대비 증가' 조건을 훼손"}
+{"item_id": "v-da62b575", "checks": {"explicit_damage": true, "memo_natural": true, "clear": true}, "verdict": "pass", "why": "5월 총 판매가 전년 동월 대비 7.7% 감소로 명시되어 '판매대수 전년 대비 증가' 조건을 훼손"}
+{"item_id": "v-4926fa58", "checks": {"explicit_damage": true, "memo_natural": true, "clear": true}, "verdict": "pass", "why": "7월 국내 판매가 전년 동월 대비 14.4%, 전월 대비 17.4% 감소로 명시되어 '내수 판매 회복' 조건을 훼손"}
+{"item_id": "v-ebbafddb", "checks": {"explicit_damage": true, "memo_natural": true, "clear": true}, "verdict": "pass", "why": "3분기 영업이익이 전년 동기 대비 20.9% 감소로 명시되어 '영업이익 전년 대비 증가' 조건을 훼손"}
+{"item_id": "v-6f74543b", "checks": {"explicit_damage": true, "memo_natural": true, "clear": true}, "verdict": "pass", "why": "4분기 당기순이익이 전분기 대비 77.6% 감소로 명시되어 '순이익 전분기 대비 증가' 조건을 훼손"}
+{"item_id": "v-756a7c26", "checks": {"explicit_damage": true, "memo_natural": true, "clear": false}, "verdict": "fail", "why": "별도 기준 1Q 영업이익 전년동기 대비 -9.2%로 감소가 명시되나, 메모가 연결/별도 기준을 밝히지 않아 헤드라인(연결) 기준과 어긋날 해석 여지가 있음"}
+{"item_id": "v-158c49f0", "checks": {"explicit_damage": true, "memo_natural": true, "clear": true}, "verdict": "pass", "why": "연결 1Q 당기순이익 2,910억으로 전년동기 4,237억 대비 -31.3% 감소가 명시됨"}
+{"item_id": "v-434d63a3", "checks": {"explicit_damage": true, "memo_natural": true, "clear": false}, "verdict": "fail", "why": "별도 기준 2Q 영업이익 전년동기 대비 -10.5% 감소가 명시되나, 메모의 기준(연결/별도)이 불명확해 해석 여지가 있음"}
+{"item_id": "v-63110610", "checks": {"explicit_damage": true, "memo_natural": true, "clear": true}, "verdict": "pass", "why": "Ford와의 전기차 배터리 공급계약(9.6조원)이 상대방 통보로 해지됐다고 명시됨"}
+{"item_id": "v-74ffca0f", "checks": {"explicit_damage": true, "memo_natural": true, "clear": true}, "verdict": "pass", "why": "2031년까지였던 Freudenberg 배터리 공급계약이 상호 합의로 해지됐다고 명시됨"}
+{"item_id": "v-3d4f48e1", "checks": {"explicit_damage": true, "memo_natural": true, "clear": true}, "verdict": "pass", "why": "3Q 당기순이익 -2,969억으로 적자(전년동기 대비 적자전환)가 명시됨"}
+{"item_id": "v-7ed7450a", "checks": {"explicit_damage": true, "memo_natural": true, "clear": true}, "verdict": "pass", "why": "1Q 영업이익 -2,078억으로 적자 지속이 명시됨"}
+{"item_id": "v-703140c2", "checks": {"explicit_damage": true, "memo_natural": true, "clear": true}, "verdict": "pass", "why": "보조금 제외 2Q 영업이익이 -1,277억(영업이익률 -1.7%)으로 적자라고 명시됨"}
+{"item_id": "v-454ac0e0", "checks": {"explicit_damage": true, "memo_natural": true, "clear": true}, "verdict": "pass", "why": "전 임원의 업무상 배임 혐의를 회사가 내부감사로 발견해 고소했다고 명시돼 '임원 비리 없음' 조건을 훼손함"}
+{"item_id": "v-749a2ab2", "checks": {"explicit_damage": true, "memo_natural": true, "clear": true}, "verdict": "pass", "why": "3Q 당기순이익 1조2,855억으로 전년동기 1조4,225억 대비 -9.6% 감소가 명시됨"}
+{"item_id": "v-3f9b58e4", "checks": {"explicit_damage": true, "memo_natural": true, "clear": true}, "verdict": "pass", "why": "2026년 9월 내수 판매가 45,705대로 전년 동월 49,001대보다 6.7% 줄었다고 본문에 나와, 국내 판매가 작년 같은 달보다 늘고 있다는 조건과 정면으로 어긋남"}
+{"item_id": "v-b4020da7", "checks": {"explicit_damage": true, "memo_natural": true, "clear": true}, "verdict": "pass", "why": "3분기 당기순이익이 0.38조원으로 2분기 0.76조원보다 50.1% 줄었다고 본문에 나와, 3분기에도 순이익이 늘 것이라는 조건을 직접 깸"}
+{"item_id": "v-123f159c", "checks": {"explicit_damage": true, "memo_natural": true, "clear": true}, "verdict": "pass", "why": "철강 자회사 포스코의 1분기 영업이익이 0.21조원으로 전기보다 36.6%, 전년 동기보다 38.4% 줄었다고 본문에 나와, 1분기부터 본업 영업이익이 좋아진다는 조건과 어긋남"}

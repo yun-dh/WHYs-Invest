@@ -14,10 +14,9 @@
   "discarded": {
    "missing": 0,
    "skip": 3,
-   "verifier": 1,
+   "verifier": 2,
    "schema": 0,
-   "cap": 0,
-   "deterministic:title_same": 14
+   "cap": 0
   }
  },
  "C": {

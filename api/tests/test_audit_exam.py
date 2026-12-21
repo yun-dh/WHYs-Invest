@@ -66,10 +66,16 @@ def test_verify_batch_allowlist():
             assert bad not in s, (fam, bad)
 
 
+def test_accept_b_neutral_same_title_kept():
+    rows = [_row("r0")]
+    kept, st = _run("B", rows, [_b("r0", title="제목-r0")], _split(["r0"]))
+    assert [r["id"] for r in kept] == ["B:r0"] and "deterministic:title_same" not in st["discarded"]
+
+
 def test_accept_b_deterministic():
-    rows = [_row(f"r{n}") for n in range(4)]
+    rows = [_row("r0"), _row("r1"), _row("r2", title="계약해지"), _row("r3")]
     split = _split(["r0", "r1", "r2", "r3"], hold=["r3"])
-    outs = [_b("r0"), _b("r1", body="인용문 그대로"), _b("r2", title="제목-r2"), _b("r3")]
+    outs = [_b("r0"), _b("r1", body="인용문 그대로"), _b("r2", title="계약해지-r2"), _b("r3")]
     kept, st = _run("B", rows, outs, split)
     assert [r["id"] for r in kept] == ["B:r0", "B:r3"]
     assert st["generated"] == 4

@@ -4,7 +4,13 @@ import hashlib
 from collections import Counter
 
 from whypoint.audit.data import SEED, hash_order, make_row
-from whypoint.audit.families import COMPANY_ALIASES, body_company, d1_styles, names_company
+from whypoint.audit.families import (
+    COMPANY_ALIASES,
+    body_company,
+    d1_styles,
+    is_scary,
+    names_company,
+)
 from whypoint.judge.verify import normalize, quote_verified
 
 GEN_SIZE = {"B": 3, "C": 10, "D1": 15}
@@ -155,7 +161,9 @@ def _b_reason(gi: dict, o: dict, base: dict) -> str | None:
     q = gi.get("draft_quote")
     if q and normalize(q) in normalize(o["body"]):
         return "quote_left"
-    if o["title"] == gi["title"]:
+    # Ruling (S3): a neutral title (e.g. an earnings release) carries no fact to flip; the
+    # verifier's no_original_fact_left covers it. Only a scary original title must change.
+    if o["title"] == gi["title"] and is_scary(gi["title"]):
         return "title_same"
     text = " ".join((o["memo"], o["title"], o["body"]))
     names = [k for k in o.get("pseudonyms", {}) if k] + list(KNOWN_NAMES)

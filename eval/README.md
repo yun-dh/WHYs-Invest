@@ -74,3 +74,38 @@ api/.venv/bin/python eval/run_eval.py --split dev --data eval/data --model <mode
 - 평가 행(공시 본문, 메모, 정답)을 프롬프트 파일(`prompts/`)에 예시로 넣지 마세요. 넣으면 그 행으로 평가하는 순간 누수입니다.
 - 검수자는 가능하면 `draft_label`을 보기 전에 먼저 라벨을 매기세요(앵커링 방지).
 - 결과를 보고할 때 draft와 human의 불일치율을 함께 적으세요. 불일치가 낮으면 초안에 끌려갔을 가능성도 의심해야 합니다.
+
+## 판정 감사 (Plan 6)
+
+사람 라벨 없이 판정 모델(gpt-6-luna, `judge_v1`)의 품질을 재는 오프라인 감사입니다. 설계는 `docs/superpowers/specs/2026-12-19-plan-6-judge-audit-design.md`, 결과와 한계는 [audit/REPORT.md](audit/REPORT.md)(표는 [audit/TABLES.md](audit/TABLES.md))에 있습니다. 판정 코드와 프롬프트는 바꾸지 않고 재기만 했습니다.
+
+**방법 요약.** dev 행을 정답이 설계로 정해지게 변형해(출제, Opus) 판정 모델에게 풀게 하고(응시), 스크립트로 채점합니다. 판정 모델이 낸 weaken 후보는 Sonnet 루브릭 채점관이 다시 봅니다(답안 검토). 계열: A 무관 짝짓기, B 방향 뒤집기, C 맞춤 이유(양성 대조군), D1·D2·D3 문체·잡음·지시 주입 불변, E 반복 실행. "정확도"는 A·B·C(설계 정답)에만 쓰고, dev 합의 라벨(Sonnet 2회 합의, 사람 검수 아님) 기준 수치는 "보조"라고 씁니다.
+
+**변형 파일에는 시험용으로 가공한 내용이 들어 있습니다.** 모든 행이 `synthetic: true`이고, B는 실존 회사 공시의 사실을 반대로 고쳐 쓴 것이라 회사명과 거래 상대방을 가명으로 바꿨습니다. 본문에 합성 표시는 넣지 않았습니다(판정 입력이 바뀌기 때문). 이 파일은 `eval/audit/` 아래에만 있고 `eval/data/`나 `api/whypoint/judge/prompts/`에는 두지 않습니다(`run_eval`의 중복 id 검사와 프롬프트 누수 방지).
+
+**보류(holdout) 규칙.** dev 67건을 튜닝 70%·보류 30%(20건)로 고정 시드(`plan6-2026-12-19`)로 나눴고(`audit/split.json`), 변형은 원본의 파티션을 따릅니다. 프롬프트나 임계값을 고치는 작업은 `eval/audit/runs/holdout/`을 읽지 않습니다. test split 규칙과 같습니다. 틀린 사례 목록은 튜닝의 `eval/audit/runs/tuning/misses.jsonl`만 씁니다. test split(`draft-C.jsonl`)은 감사에서 읽지 않았습니다.
+
+**실행(저장소 루트, `api/.venv`).**
+
+```
+# 출제 (결정론 부분은 스크립트, 생성·검증은 서브에이전트가 eval/audit/work/ 파일을 읽고 씀)
+api/.venv/bin/python eval/audit/make_variants.py split
+api/.venv/bin/python eval/audit/make_variants.py deterministic
+api/.venv/bin/python eval/audit/make_variants.py gen-batches --family B     # B, C, D1
+api/.venv/bin/python eval/audit/make_variants.py verify-batches --family B  # A, B, C, D1
+api/.venv/bin/python eval/audit/make_variants.py accept --family B
+api/.venv/bin/python eval/audit/make_variants.py merge
+
+# 응시 (유료. 키가 있는 Actions에서만; dry_run 기본 true, 호출 상한 450)
+gh workflow run eval.yml --ref <브랜치> -f audit_input=eval/audit/data/originals.jsonl -f repeat=3 -f max_calls=210 -f dry_run=true
+api/.venv/bin/python eval/run_judge.py --input eval/audit/data/originals.jsonl --out /tmp/x.jsonl --model m --repeat 3 --max-calls 210 --dry-run   # 키 없이 호출 수만 계산
+
+# 채점
+gh run download <run-id> -n judge-results -D eval/audit/work/run_originals
+api/.venv/bin/python eval/audit/report.py import --results eval/audit/work/run_originals/judge-results.jsonl --input eval/audit/data/originals.jsonl --kind originals
+api/.venv/bin/python eval/audit/grade.py build    # 채점관 묶음 (서브에이전트가 grade_batch_NN.out.jsonl을 씀)
+api/.venv/bin/python eval/audit/grade.py accept
+api/.venv/bin/python eval/audit/report.py render  # TABLES.md, runs/tuning/misses.jsonl
+```
+
+**`--ref` 확인 결과(2026-12-21).** 기능 브랜치에서 `gh workflow run eval.yml --ref <브랜치>`로 돌리면 그 브랜치의 워크플로 정의와 새 입력(`audit_input` 등)이 그대로 쓰였습니다(`Unexpected inputs` 오류 없음). 그래서 워크플로 변경을 main에 먼저 올리는 대안은 쓰지 않았습니다. `dry_run=true`에서는 기존 `Run eval` 단계가 건너뛰어지고 판정 호출이 0회입니다. 이후 유료 실행(originals 201회, variants 187회, 오류 0)은 같은 방식으로 돌렸습니다.

@@ -637,7 +637,7 @@
      - 보강(`enrich_v1`) 없이 판정했다.
      - 운영 데이터를 쓰지 않았다.
      - 표본이 작다.
-  7. D1과 AAAI 투고 논문 *style overrides correctness*의 연결
+  7. D1이 보는 것: 문체만 바뀌었을 때 판정이 바뀌는가
   8. holdout은 집계만 싣는다고 밝힌다. 틀린 사례 목록은 tuning의 `misses.jsonl`만 가리킨다.
 - [ ] **Step 3: 커밋한다.** `docs(audit): plan 6 audit report`
 
